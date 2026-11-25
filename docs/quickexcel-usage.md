@@ -14,7 +14,7 @@ dotnet add package QuickExcel
 或在 csproj 中写死版本号（稳定档，`dotnet add package` 不带旗标即可）：
 
 ```xml
-<PackageReference Include="QuickExcel" Version="10.1.0" />
+<PackageReference Include="QuickExcel" Version="10.2.0" />
 ```
 
 包零依赖（不牵入任何第三方库），命名空间为 `QuickExcel`，一行 `using QuickExcel;` 就够。刚推送的新版本若安装不到，先清本机 NuGet 缓存：`dotnet nuget locals http-cache --clear`。
@@ -76,6 +76,14 @@ if (result.HasErrors)
 
 验证基于 `System.ComponentModel.DataAnnotations`（`[Required]` / `[StringLength]` / `[Range]` / `[RegularExpression]` 等一切 `ValidationAttribute` 子类都生效），并支持 `IValidatableObject` 跨字段规则。**转换错误与验证错误合并不短路**：同一行的坏日期 + 缺失必填会一起报告，每条错误带行号、列名、单元格引用（如 `C12`）。
 
+多 Sheet 工作簿可一次导入全部工作表，按表名取结果（键大小写不敏感）：
+
+```csharp
+Dictionary<string, ImportResult<Employee>> all = Excel.ImportAll<Employee>("in.xlsx");
+foreach (var (sheet, result) in all)
+    Console.WriteLine($"{sheet}: {result.Data.Count} 行，错误 {result.Errors.Count} 条");
+```
+
 ### 模板填充
 
 ```csharp
@@ -106,7 +114,7 @@ Excel.SaveAsByTemplate("report.xlsx", "template.xlsx", new Dictionary<string, ob
 | `Excel.SaveAs(Stream stream, object value, ExportOptions? = null)` | 写入流 |
 | `Excel.SaveAsAsync(string path, …)` / `SaveAsAsync(Stream, …)` | 异步版 |
 | `Excel.GetAsByteArray(object value, ExportOptions? = null)` | 返回 `byte[]` |
-| `Excel.GetSheetNames(string path)` | 列出工作表名 |
+| `Excel.GetSheetNames(string path)` / `GetSheetNames(Stream)` | 列出工作表名 |
 
 ### 支持的数据源
 
@@ -166,9 +174,14 @@ Excel.SaveAsByTemplate("report.xlsx", "template.xlsx", new Dictionary<string, ob
 | `Excel.Query<T>(path, ImportOptions?)` | **流式强类型**：懒枚举，边读边转；转换失败该成员落默认值、不报错 |
 | `Excel.Import<T>(path, ImportOptions?)` | **完整导入 + DataAnnotations 验证**：返回 `ImportResult<T>` |
 | `Excel.ImportAsync<T>(…)` | 异步版 |
+| `Excel.ImportAll<T>(path, ImportOptions?)` / `ImportAllAsync<T>(…)` | **一次导入全部工作表**：`Dictionary<string, ImportResult<T>>`，键为表名（大小写不敏感）；另有 Stream 重载 |
 | `Excel.ImportByTemplate<T>(dataPath, templatePath, …)` | 表头以模板文件为准（取模板 `HeaderRowIndex` 行） |
 
 `Query` / `Query<T>` 是同步 `IEnumerable`（前向流式），适合大文件逐行处理；`Import<T>` 一次性读全并验证。
+
+### 多 Sheet 导入
+
+`ImportAll<T>` 先列出全部工作表，再逐表调用 `Import<T>`：每张表拿到一份独立的 `ImportOptions` 副本，`SheetName` 自动设为该表名，调用方传入的选项对象不会被修改（`MaxRows` / `TrimStrings` 等其余设置对每张表照常生效）。每个 `ImportResult<T>` 的错误只属于对应表；`ThrowOnError = true` 时第一张出错的表仍会抛 `QuickExcelImportException`。Stream 重载会将不可寻址流缓冲一次，并在每次读表前回到流开头。
 
 ### `ImportOptions`
 

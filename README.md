@@ -37,7 +37,7 @@ Excel.SaveAsByTemplate("report.xlsx", "template.xlsx", new Dictionary<string, ob
 
 - SAX 式写出 + 前向读取，内存与行数无关
 - 图片列（`ExcelImage`）导出为浮动图片、导入按锚点回填，兼容 WPS `DISPIMG`；相同字节自动去重
-- 合并单元格导入自动回填（`FillMergedCells`）；多数据源（POCO / 字典 / ExpandoObject / DataTable / 多 Sheet）
+- 合并单元格导入自动回填（`FillMergedCells`）；多数据源（POCO / 字典 / ExpandoObject / DataTable / 多 Sheet，含 `ImportAll<T>` 一次导入全部工作表）
 
 ## 构建与测试
 

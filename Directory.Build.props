@@ -25,8 +25,8 @@
        每重打一次包必升一颗：同版本号不同内容的两颗包，消费方全局缓存里那颗会压住新打的 —— 还原照样绿，
        拿到的却是旧二进制（2026-10-10 在应用侧实测过这一格）。版本号改了就同步 CHANGELOG.md 那一节的标题。 -->
   <PropertyGroup>
-    <!-- 10.1.0：新增多目标 net10.0+net11.0 属新增（非破坏），按家规升次版本号。 -->
-    <Version>10.1.0</Version>
+    <!-- 10.2.0：新增 ImportAll<T> 多 Sheet 导入与 GetSheetNames(Stream) 属新增（非破坏），按家规升次版本号。 -->
+    <Version>10.2.0</Version>
     <PackageReadmeFile>quickexcel-usage.md</PackageReadmeFile>
     <PackageTags>excel;xlsx;spreadsheet;import;export</PackageTags>
   </PropertyGroup>

@@ -8,9 +8,15 @@ QuickExcel 各版本的变更，倒序排列（最新在上）。
 > - 分档为 新增 / 变更 / 修复 / 移除；标 **破坏性** 的改动，消费方升级时要动代码。
 > - 版本日期取该版本在 NuGet 上可还原之日，不是提交日。
 
-## 未发布
+## 10.2.0 — 2026-11-25
 
-暂无。
+### 新增
+
+- **多 Sheet 导入**：`Excel.ImportAll<T>` / `ImportAllAsync<T>` 一次导入全部工作表，按表名（大小写不敏感）返回 `Dictionary<string, ImportResult<T>>`；逐表克隆 `ImportOptions` 并设置 `SheetName`，不修改调用方选项。新增 `GetSheetNames(Stream)` 重载。
+
+### 修复
+
+- **Stream 重载不再误关调用方的流**：`Query` / `Import` / `ImportAll` / `GetSheetNames` / 模板与 `ImportByTemplate` 的 Stream 入口现在只释放自己为不可寻址流创建的缓冲副本（`EnsureSeekable` 的 `ownsCopy` 标记此前被忽略）。
 
 ## 10.1.0 — 2026-11-18
 
