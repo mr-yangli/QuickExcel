@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <!-- TFM/LangVersion/Nullable/ImplicitUsings 见 excel/Directory.Build.props -->
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
 

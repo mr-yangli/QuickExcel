@@ -9,7 +9,7 @@ namespace QuickExcel.Internal.OpenXml;
 /// <summary>
 /// Streams a single-sheet (or multi-sheet via <see cref="ExcelSheet"/>) export into a valid xlsx
 /// OPC package. Memory is O(1) in row count: rows are serialised one at a time into the worksheet
-/// entry stream; only the small style/anchor/width bookkeeping is retained.
+/// entry stream; media bytes are flushed per sheet; only style/anchor/width bookkeeping is retained.
 /// </summary>
 internal sealed class XlsxWriter
 {
@@ -20,6 +20,10 @@ internal sealed class XlsxWriter
     private const string RelDrawing = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing";
 
     private const string CtXml = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
+    private const string CtWorkbook = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
+    private const string CtStyles = "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml";
+    private const string CtSharedStrings = "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml";
+    private const string CtDrawing = "application/vnd.openxmlformats-officedocument.drawing+xml";
 
     private readonly Stream _output;
     private readonly ExportOptions _options;
@@ -37,37 +41,44 @@ internal sealed class XlsxWriter
 
     public async Task WriteAsync(IEnumerable<SheetInput> sheets, CancellationToken ct)
     {
+        var sheetList = sheets as IReadOnlyList<SheetInput> ?? sheets.ToList();
         using var zip = new ZipArchive(_output, ZipArchiveMode.Create, leaveOpen: true, Encoding.UTF8);
-        var sheetParts = new List<SheetRecord>();
-        int sheetIndex = 1;
 
-        foreach (var sheet in sheets)
+        // OPC（ECMA-376 Part 2）要求 [Content_Types].xml 是包内第一个条目。
+        // 表数量/绘图/共享字符串/媒体扩展在表列表确定后即可全部判定，因此头部条目可以前置。
+        await WriteContentTypesAsync(zip, sheetList.Count, ct).ConfigureAwait(false);
+        await WriteStringEntryAsync(zip, "_rels/.rels", RootRels, ct).ConfigureAwait(false);
+
+        // 表名去重必须覆盖全量名单（workbook 先于工作表写出）。
+        var names = DeduplicateSheetNames(sheetList);
+        await WriteWorkbookAsync(zip, sheetList, names, ct).ConfigureAwait(false);
+        await WriteWorkbookRelsAsync(zip, sheetList.Count, ct).ConfigureAwait(false);
+
+        for (int i = 0; i < sheetList.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            var record = await WriteSheetAsync(zip, sheet, sheetIndex++, ct).ConfigureAwait(false);
-            sheetParts.Add(record);
+            await WriteSheetAsync(zip, sheetList[i], i + 1, names[i], ct).ConfigureAwait(false);
+
+            // 工作表条目关闭后才能开新媒体条目（ZipArchive 约束）：本 sheet 的新媒体在此收尾，
+            // 避免媒体字节累积到最后一次性写出。
+            foreach (var media in _media.TakeUnwritten())
+                await WriteBinaryEntryAsync(zip, media.PartName, media.Data, ct).ConfigureAwait(false);
         }
 
-        // styles.xml (contents finalised during streaming)
+        // styles.xml 内容在工作表流式期间定型，此时已就绪；条目顺序在 [Content_Types].xml 之后即可。
         await WriteStringEntryAsync(zip, "xl/styles.xml", _styles.BuildXml(), ct).ConfigureAwait(false);
-
-        // sharedStrings.xml
-        string? sstPartName = null;
-        if (_shared is not null && _shared.Count > 0)
-        {
-            sstPartName = "xl/sharedStrings.xml";
-            await WriteStringEntryAsync(zip, sstPartName, _shared.BuildXml(), ct).ConfigureAwait(false);
-        }
-
-        await WriteWorkbookAndPackageAsync(zip, sheetParts, sstPartName is not null, ct).ConfigureAwait(false);
+        await WriteStringEntryAsync(zip, "xl/sharedStrings.xml", SharedStringsXml(), ct).ConfigureAwait(false);
     }
 
-    private async Task<SheetRecord> WriteSheetAsync(ZipArchive zip, SheetInput sheet, int sheetIndex, CancellationToken ct)
+    private string SharedStringsXml() =>
+        _shared?.BuildXml()
+        ?? "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"0\" uniqueCount=\"0\"/>";
+
+    private async Task WriteSheetAsync(ZipArchive zip, SheetInput sheet, int sheetIndex, string sheetName, CancellationToken ct)
     {
         var partName = $"xl/worksheets/sheet{sheetIndex}.xml";
         var columns = sheet.Columns;
         int colCount = columns.Length;
-        string lastCol = colCount > 0 ? XmlUtility.ColumnLetter(colCount - 1) : "A";
         var drawing = new DrawingWriter(sheetIndex);
 
         // Scope the worksheet entry stream: ZipArchive (Create mode) forbids creating new entries
@@ -77,84 +88,77 @@ internal sealed class XlsxWriter
             using var entryStream = entry.Open();
             using var sw = new StreamWriter(entryStream, new UTF8Encoding(false), _options.BufferSize);
 
-        await sw.WriteAsync("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>").ConfigureAwait(false);
-        await sw.WriteAsync("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">").ConfigureAwait(false);
-        await sw.WriteAsync($"<dimension ref=\"A1:{lastCol}1\"/>").ConfigureAwait(false);
-        await sw.WriteAsync(BuildSheetViews(sheetIndex)).ConfigureAwait(false);
-        await sw.WriteAsync("<sheetFormatPr defaultRowHeight=\"15\"/>").ConfigureAwait(false);
+            await sw.WriteAsync("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>").ConfigureAwait(false);
+            await sw.WriteAsync("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">").ConfigureAwait(false);
+            // dimension 省略：流式写出行数事先未知，而 dimension 元素是可选的（Excel 打开时自动重算）。
+            await sw.WriteAsync(BuildSheetViews(sheetIndex)).ConfigureAwait(false);
+            await sw.WriteAsync("<sheetFormatPr defaultRowHeight=\"15\"/>").ConfigureAwait(false);
 
-        // column widths (only for columns that declare one)
-        string colsXml = BuildCols(columns);
-        if (colsXml.Length > 0) await sw.WriteAsync(colsXml).ConfigureAwait(false);
+            // column widths (only for columns that declare one)
+            string colsXml = BuildCols(columns);
+            if (colsXml.Length > 0) await sw.WriteAsync(colsXml).ConfigureAwait(false);
 
-        await sw.WriteAsync("<sheetData>").ConfigureAwait(false);
+            await sw.WriteAsync("<sheetData>").ConfigureAwait(false);
 
-        var cellBuf = new StringBuilder(256);
-        var rowBuf = new StringBuilder(288);
-        int rowIndex = 0;
+            var cellBuf = new StringBuilder(256);
+            var rowBuf = new StringBuilder(288);
+            int rowIndex = 0;
 
-        if (_options.PrintHeader)
-        {
-            rowIndex = 1;
-            rowBuf.Clear();
-            rowBuf.Append("<row r=\"1\">");
-            for (int c = 0; c < colCount; c++)
+            if (_options.PrintHeader)
             {
-                int headerStyle = _styles.GetStyleIndex(XlCellCategory.Text, null,
-                    bold: _options.BoldHeader || columns[c].Bold, align: columns[c].Align);
-                AppendTextCell(rowBuf, rowIndex, c, columns[c].HeaderName, headerStyle);
-            }
-            rowBuf.Append("</row>");
-            await sw.WriteAsync(rowBuf.ToString()).ConfigureAwait(false);
-        }
-
-        foreach (var item in sheet.Rows)
-        {
-            ct.ThrowIfCancellationRequested();
-            if (item is null) continue; // tolerate null entries in the sequence
-            rowIndex++;
-
-            // Build the row's cells first so we know the tallest image before emitting the <row> open tag.
-            cellBuf.Clear();
-            double maxRowHeightPx = 0;
-            for (int c = 0; c < colCount; c++)
-            {
-                var col = columns[c];
-                object? raw = col.Getter(item);
-                WriteCell(cellBuf, rowIndex, c, col, raw, drawing, out double rowPx);
-                if (rowPx > maxRowHeightPx) maxRowHeightPx = rowPx;
+                rowIndex = 1;
+                rowBuf.Clear();
+                rowBuf.Append("<row r=\"1\">");
+                for (int c = 0; c < colCount; c++)
+                {
+                    int headerStyle = _styles.GetStyleIndex(XlCellCategory.Text, null,
+                        bold: _options.BoldHeader || columns[c].Bold, align: columns[c].Align);
+                    AppendTextCell(rowBuf, rowIndex, c, columns[c].HeaderName, headerStyle);
+                }
+                rowBuf.Append("</row>");
+                await sw.WriteAsync(rowBuf.ToString()).ConfigureAwait(false);
             }
 
-            rowBuf.Clear();
-            rowBuf.Append("<row r=\"").Append(rowIndex).Append('"');
-            if (maxRowHeightPx > 0)
-                rowBuf.Append(" ht=\"").Append((maxRowHeightPx * 0.75).ToString("0.##", CultureInfo.InvariantCulture))
-                       .Append("\" customHeight=\"1\""); // height(points) = pixels * 72/96
-            rowBuf.Append('>').Append(cellBuf).Append("</row>");
-            await sw.WriteAsync(rowBuf.ToString()).ConfigureAwait(false);
-        }
+            foreach (var item in sheet.Rows)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (item is null) continue; // tolerate null entries in the sequence
+                rowIndex++;
 
-        await sw.WriteAsync("</sheetData>").ConfigureAwait(false);
+                // Build the row's cells first so we know the tallest image before emitting the <row> open tag.
+                cellBuf.Clear();
+                double maxRowHeightPx = 0;
+                for (int c = 0; c < colCount; c++)
+                {
+                    var col = columns[c];
+                    object? raw = col.Getter(item);
+                    WriteCell(cellBuf, rowIndex, c, col, raw, drawing, out double rowPx);
+                    if (rowPx > maxRowHeightPx) maxRowHeightPx = rowPx;
+                }
 
-        if (drawing.HasAnchors)
-            await sw.WriteAsync($"<drawing r:id=\"rId1\"/>").ConfigureAwait(false);
-        await sw.WriteAsync("</worksheet>").ConfigureAwait(false);
-        await sw.FlushAsync().ConfigureAwait(false);
+                rowBuf.Clear();
+                rowBuf.Append("<row r=\"").Append(rowIndex).Append('"');
+                if (maxRowHeightPx > 0)
+                    rowBuf.Append(" ht=\"").Append((maxRowHeightPx * 0.75).ToString("0.##", CultureInfo.InvariantCulture))
+                           .Append("\" customHeight=\"1\""); // height(points) = pixels * 72/96
+                rowBuf.Append('>').Append(cellBuf).Append("</row>");
+                await sw.WriteAsync(rowBuf.ToString()).ConfigureAwait(false);
+            }
+
+            await sw.WriteAsync("</sheetData>").ConfigureAwait(false);
+
+            // 绘图部件始终存在（无锚点时为空 wsDr，合法）：让 [Content_Types].xml 可以前置判定。
+            await sw.WriteAsync("<drawing r:id=\"rId1\"/>").ConfigureAwait(false);
+            await sw.WriteAsync("</worksheet>").ConfigureAwait(false);
+            await sw.FlushAsync().ConfigureAwait(false);
         } // worksheet entry closed here
 
-        string? drawingName = null;
-        if (drawing.HasAnchors)
-        {
-            var (drawingXml, relsXml) = drawing.Build();
-            drawingName = $"xl/drawings/drawing{sheetIndex}.xml";
-            await WriteStringEntryAsync(zip, drawingName, drawingXml, ct).ConfigureAwait(false);
-            await WriteStringEntryAsync(zip, $"xl/drawings/_rels/drawing{sheetIndex}.xml.rels", relsXml, ct).ConfigureAwait(false);
-            // sheet -> drawing relationship
-            await WriteStringEntryAsync(zip, $"xl/worksheets/_rels/sheet{sheetIndex}.xml.rels",
-                $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{RelDrawing}\" Target=\"../drawings/drawing{sheetIndex}.xml\"/></Relationships>", ct).ConfigureAwait(false);
-        }
-
-        return new SheetRecord(sheet.Name, partName, drawingName);
+        // 绘图 XML 与 sheet→drawing 关系文件（空锚点时为合法空 wsDr）。
+        var (drawingXml, relsXml) = drawing.Build();
+        await WriteStringEntryAsync(zip, $"xl/drawings/drawing{sheetIndex}.xml", drawingXml, ct).ConfigureAwait(false);
+        await WriteStringEntryAsync(zip, $"xl/drawings/_rels/drawing{sheetIndex}.xml.rels", relsXml, ct).ConfigureAwait(false);
+        await WriteStringEntryAsync(zip, $"xl/worksheets/_rels/sheet{sheetIndex}.xml.rels",
+            $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{RelDrawing}\" Target=\"../drawings/drawing{sheetIndex}.xml\"/></Relationships>", ct).ConfigureAwait(false);
     }
 
     private void WriteCell(StringBuilder buf, int row, int colIndex, ExcelColumnMetadata col, object? raw, DrawingWriter drawing, out double rowPx)
@@ -195,7 +199,7 @@ internal sealed class XlsxWriter
                 return;
             case XlCellCategory.Bool:
             {
-                int s = _styles.GetStyleIndex(XlCellCategory.Text, col.FormatString, col.Bold, col.Align);
+                int s = _styles.GetStyleIndex(XlCellCategory.Bool, col.FormatString, col.Bold, col.Align);
                 AppendRef(buf, row, colIndex);
                 buf.Append(" s=\"").Append(s).Append("\" t=\"b\"><v>").Append(cell.Value).Append("</v></c>");
                 break;
@@ -271,100 +275,104 @@ internal sealed class XlsxWriter
         return sb.ToString();
     }
 
-    private async Task WriteWorkbookAndPackageAsync(ZipArchive zip, List<SheetRecord> sheets, bool hasShared, CancellationToken ct)
-    {
-        // workbook.xml
-        var wb = new StringBuilder();
-        wb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
-          .Append("<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>");
-        for (int i = 0; i < sheets.Count; i++)
-            wb.Append("<sheet name=\"").Append(XmlUtility.EscapeAttribute(UniqueSheetName(sheets[i].Name, i))).Append("\" sheetId=\"")
-              .Append(i + 1).Append("\" r:id=\"rId").Append(i + 1).Append("\"/>");
-        wb.Append("</sheets></workbook>");
-        await WriteStringEntryAsync(zip, "xl/workbook.xml", wb.ToString(), ct).ConfigureAwait(false);
-
-        // workbook rels: sheets..., styles, sharedStrings
-        var wr = new StringBuilder();
-        wr.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
-        int rid = 1;
-        foreach (var s in sheets)
-            wr.Append("<Relationship Id=\"rId").Append(rid++).Append("\" Type=\"").Append(RelWorksheet)
-              .Append("\" Target=\"").Append(s.PartName["xl/".Length..]).Append("\"/>");
-        int stylesRid = rid++;
-        wr.Append("<Relationship Id=\"rId").Append(stylesRid).Append("\" Type=\"").Append(RelStyles).Append("\" Target=\"styles.xml\"/>");
-        int? sstRid = null;
-        if (hasShared)
-        {
-            sstRid = rid++;
-            wr.Append("<Relationship Id=\"rId").Append(sstRid.Value).Append("\" Type=\"").Append(RelSharedStrings).Append("\" Target=\"sharedStrings.xml\"/>");
-        }
-        wr.Append("</Relationships>");
-        await WriteStringEntryAsync(zip, "xl/_rels/workbook.xml.rels", wr.ToString(), ct).ConfigureAwait(false);
-
-        // root rels
-        await WriteStringEntryAsync(zip, "_rels/.rels",
-            $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{RelOfficeDocument}\" Target=\"xl/workbook.xml\"/></Relationships>", ct).ConfigureAwait(false);
-
-        // media parts
-        foreach (var m in _media.Parts)
-            await WriteBinaryEntryAsync(zip, m.PartName, m.Data, ct).ConfigureAwait(false);
-
-        // content types
-        await WriteContentTypesAsync(zip, sheets, hasShared, ct).ConfigureAwait(false);
-    }
-
-    private async Task WriteContentTypesAsync(ZipArchive zip, List<SheetRecord> sheets, bool hasShared, CancellationToken ct)
+    private async Task WriteContentTypesAsync(ZipArchive zip, int sheetCount, CancellationToken ct)
     {
         var ct2 = new StringBuilder();
         ct2.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">");
         ct2.Append("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>");
         ct2.Append("<Default Extension=\"xml\" ContentType=\"application/xml\"/>");
 
-        foreach (var ext in CollectImageExtensions())
+        // 图片扩展无条件声明：未出现的扩展只是空映射，不影响包有效性；
+        // 这样 [Content_Types].xml 可以作为首个条目前置（媒体字节在流式期间才出现）。
+        foreach (string ext in new[] { "png", "jpeg", "gif", "bmp", "tiff", "emf", "wmf" })
         {
             string mime = ext switch
             {
                 "png" => "image/png",
-                "jpeg" or "jpg" => "image/jpeg",
+                "jpeg" => "image/jpeg",
                 "gif" => "image/gif",
                 "bmp" => "image/bmp",
-                "tiff" or "tif" => "image/tiff",
+                "tiff" => "image/tiff",
                 "emf" => "image/x-emf",
-                "wmf" => "image/x-wmf",
-                _ => "application/octet-stream"
+                _ => "image/x-wmf"
             };
             ct2.Append("<Default Extension=\"").Append(ext).Append("\" ContentType=\"").Append(mime).Append("\"/>");
         }
 
-        ct2.Append("<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>");
-        foreach (var s in sheets)
-            ct2.Append("<Override PartName=\"/").Append(s.PartName).Append("\" ContentType=\"").Append(CtXml).Append("\"/>");
-        ct2.Append("<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>");
-        if (hasShared)
-            ct2.Append("<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\"/>");
-        foreach (var s in sheets)
-            if (s.DrawingPartName is not null)
-                ct2.Append("<Override PartName=\"/").Append(s.DrawingPartName).Append("\" ContentType=\"application/vnd.openxmlformats-officedocument.drawing+xml\"/>");
+        ct2.Append("<Override PartName=\"/xl/workbook.xml\" ContentType=\"").Append(CtWorkbook).Append("\"/>");
+        for (int i = 1; i <= sheetCount; i++)
+            ct2.Append("<Override PartName=\"/xl/worksheets/sheet").Append(i).Append("\" ContentType=\"").Append(CtXml).Append("\"/>");
+        ct2.Append("<Override PartName=\"/xl/styles.xml\" ContentType=\"").Append(CtStyles).Append("\"/>");
+        ct2.Append("<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"").Append(CtSharedStrings).Append("\"/>");
+        for (int i = 1; i <= sheetCount; i++)
+            ct2.Append("<Override PartName=\"/xl/drawings/drawing").Append(i).Append("\" ContentType=\"").Append(CtDrawing).Append("\"/>");
         ct2.Append("</Types>");
 
         await WriteStringEntryAsync(zip, "[Content_Types].xml", ct2.ToString(), ct).ConfigureAwait(false);
     }
 
-    private IEnumerable<string> CollectImageExtensions()
+    private async Task WriteWorkbookAsync(ZipArchive zip, IReadOnlyList<SheetInput> sheets, string[] names, CancellationToken ct)
     {
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var m in _media.Parts) set.Add(m.Extension);
-        return set;
+        var wb = new StringBuilder();
+        wb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+          .Append("<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>");
+        for (int i = 0; i < sheets.Count; i++)
+            wb.Append("<sheet name=\"").Append(XmlUtility.EscapeAttribute(names[i])).Append("\" sheetId=\"")
+              .Append(i + 1).Append("\" r:id=\"rId").Append(i + 1).Append("\"/>");
+        wb.Append("</sheets></workbook>");
+        await WriteStringEntryAsync(zip, "xl/workbook.xml", wb.ToString(), ct).ConfigureAwait(false);
     }
 
-    private static string UniqueSheetName(string baseName, int index)
+    private async Task WriteWorkbookRelsAsync(ZipArchive zip, int sheetCount, CancellationToken ct)
     {
-        // Excel requires unique, non-empty names <=31 chars, no []:*?/\
+        var wr = new StringBuilder();
+        wr.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
+        for (int i = 1; i <= sheetCount; i++)
+            wr.Append("<Relationship Id=\"rId").Append(i).Append("\" Type=\"").Append(RelWorksheet)
+              .Append("\" Target=\"worksheets/sheet").Append(i).Append(".xml\"/>");
+        wr.Append("<Relationship Id=\"rId").Append(sheetCount + 1).Append("\" Type=\"").Append(RelStyles).Append("\" Target=\"styles.xml\"/>");
+        wr.Append("<Relationship Id=\"rId").Append(sheetCount + 2).Append("\" Type=\"").Append(RelSharedStrings).Append("\" Target=\"sharedStrings.xml\"/>");
+        wr.Append("</Relationships>");
+        await WriteStringEntryAsync(zip, "xl/_rels/workbook.xml.rels", wr.ToString(), ct).ConfigureAwait(false);
+    }
+
+    private static string RootRels =
+        $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{RelOfficeDocument}\" Target=\"xl/workbook.xml\"/></Relationships>";
+
+    /// <summary>清洗单个表名：非法字符替换、31 字符截断、空名回退 SheetN。</summary>
+    private static string SanitizeSheetName(string baseName, int index)
+    {
         string name = string.IsNullOrEmpty(baseName) ? $"Sheet{index + 1}" : baseName;
         foreach (char c in new[] { '[', ']', ':', '*', '?', '/', '\\' })
             name = name.Replace(c, '_');
         if (name.Length > 31) name = name[..31];
         return name;
+    }
+
+    /// <summary>
+    /// 全量去重表名：Excel 要求表名唯一（不区分大小写）。冲突按 " (2)"、" (3)" 递增，截断上限 31 字符。
+    /// 必须覆盖全量名单后一次算定——workbook.xml 先于工作表条目写出。
+    /// </summary>
+    private static string[] DeduplicateSheetNames(IReadOnlyList<SheetInput> sheets)
+    {
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var names = new string[sheets.Count];
+        for (int i = 0; i < sheets.Count; i++)
+        {
+            string name = SanitizeSheetName(sheets[i].Name, i + 1);
+            string candidate = name;
+            int suffix = 2;
+            while (!used.Add(candidate))
+            {
+                string suffixText = $" ({suffix++})";
+                int maxLen = 31 - suffixText.Length;
+                candidate = (name.Length > maxLen ? name[..maxLen] : name) + suffixText;
+            }
+
+            names[i] = candidate;
+        }
+
+        return names;
     }
 
     private static async Task WriteStringEntryAsync(ZipArchive zip, string partName, string content, CancellationToken ct)
@@ -382,8 +390,6 @@ internal sealed class XlsxWriter
         using var s = entry.Open();
         await s.WriteAsync(data.AsMemory(), ct).ConfigureAwait(false);
     }
-
-    private sealed record SheetRecord(string Name, string PartName, string? DrawingPartName);
 }
 
 internal sealed record SheetInput(string Name, IEnumerable<object?> Rows, ExcelColumnMetadata[] Columns);
