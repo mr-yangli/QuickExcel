@@ -22,11 +22,12 @@ internal sealed class MediaCollector
     public MediaPart Add(in ExcelImage image)
     {
         int hash = image.ContentHash;
-        var candidateBytes = image.Data.ToArray();
         if (_byContentHash.TryGetValue(hash, out var bucket))
         {
+            // Compare against the stored bytes directly: copying the image up front would make
+            // every deduplicated hit (e.g. a logo on every row) allocate the full image bytes.
             foreach (var (part, bytes) in bucket)
-                if (bytes.AsSpan().SequenceEqual(candidateBytes.AsSpan()))
+                if (bytes.AsSpan().SequenceEqual(image.Data.Span))
                     return part;
         }
         else
@@ -38,9 +39,9 @@ internal sealed class MediaCollector
         int id = _nextId++;
         var ext = image.Extension;
         var partName = $"xl/media/image{id}.{ext}";
-        var media = new MediaPart(partName, ext, image.ContentType, candidateBytes, hash);
+        var media = new MediaPart(partName, ext, image.ContentType, image.Data.ToArray(), hash);
         _parts.Add(media);
-        bucket.Add((media, candidateBytes));
+        bucket.Add((media, media.Data));
         return media;
     }
 

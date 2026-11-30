@@ -143,13 +143,22 @@ public static class Excel
         finally { if (own) seekable.Dispose(); }
     }
 
-    /// <summary>Async wrapper over <see cref="Import{T}(string, ImportOptions?)"/>.</summary>
-    public static Task<ImportResult<T>> ImportAsync<T>(string path, ImportOptions? options = null, CancellationToken ct = default) where T : class, new()
-        => Task.Run(() => Import<T>(path, options), ct);
+    /// <summary>Asynchronously reads and validates a worksheet.</summary>
+    public static async Task<ImportResult<T>> ImportAsync<T>(string path, ImportOptions? options = null, CancellationToken ct = default) where T : class, new()
+    {
+        options ??= new ImportOptions();
+        await using var fs = OpenReadAsync(path, ct);
+        return await ExcelImporter.ImportAsync<T>(fs, options, ct).ConfigureAwait(false);
+    }
 
-    /// <summary>Async wrapper over <see cref="Import{T}(Stream, ImportOptions?)"/>.</summary>
-    public static Task<ImportResult<T>> ImportAsync<T>(Stream stream, ImportOptions? options = null, CancellationToken ct = default) where T : class, new()
-        => Task.Run(() => Import<T>(stream, options), ct);
+    /// <summary>Asynchronously reads and validates a worksheet from a stream.</summary>
+    public static async Task<ImportResult<T>> ImportAsync<T>(Stream stream, ImportOptions? options = null, CancellationToken ct = default) where T : class, new()
+    {
+        options ??= new ImportOptions();
+        var seekable = await EnsureSeekableAsync(stream, ct).ConfigureAwait(false);
+        try { return await ExcelImporter.ImportAsync<T>(seekable, options, ct).ConfigureAwait(false); }
+        finally { if (seekable != stream) await seekable.DisposeAsync().ConfigureAwait(false); }
+    }
 
     // ---------------------------------------------------------------------------------------------
     // Import all worksheets
@@ -193,13 +202,32 @@ public static class Excel
         finally { if (own) seekable.Dispose(); }
     }
 
-    /// <summary>Async wrapper over <see cref="ImportAll{T}(string, ImportOptions?)"/>.</summary>
-    public static Task<Dictionary<string, ImportResult<T>>> ImportAllAsync<T>(string path, ImportOptions? options = null, CancellationToken ct = default) where T : class, new()
-        => Task.Run(() => ImportAll<T>(path, options), ct);
+    /// <summary>Asynchronously imports every worksheet from a file.</summary>
+    public static async Task<Dictionary<string, ImportResult<T>>> ImportAllAsync<T>(string path, ImportOptions? options = null, CancellationToken ct = default) where T : class, new()
+    {
+        await using var fs = OpenReadAsync(path, ct);
+        return await ImportAllAsync<T>(fs, options, ct).ConfigureAwait(false);
+    }
 
-    /// <summary>Async wrapper over <see cref="ImportAll{T}(Stream, ImportOptions?)"/>.</summary>
-    public static Task<Dictionary<string, ImportResult<T>>> ImportAllAsync<T>(Stream stream, ImportOptions? options = null, CancellationToken ct = default) where T : class, new()
-        => Task.Run(() => ImportAll<T>(stream, options), ct);
+    /// <summary>Asynchronously imports every worksheet from a stream.</summary>
+    public static async Task<Dictionary<string, ImportResult<T>>> ImportAllAsync<T>(Stream stream, ImportOptions? options = null, CancellationToken ct = default) where T : class, new()
+    {
+        var seekable = await EnsureSeekableAsync(stream, ct).ConfigureAwait(false);
+        try
+        {
+            seekable.Position = 0;
+            var sheets = await GetSheetNamesAsync(seekable, ct).ConfigureAwait(false);
+            var result = new Dictionary<string, ImportResult<T>>(sheets.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (var name in sheets)
+            {
+                ct.ThrowIfCancellationRequested();
+                seekable.Position = 0;
+                result.Add(name, await ExcelImporter.ImportAsync<T>(seekable, CloneForSheet(options, name), ct).ConfigureAwait(false));
+            }
+            return result;
+        }
+        finally { if (seekable != stream) await seekable.DisposeAsync().ConfigureAwait(false); }
+    }
 
     private static ImportOptions CloneForSheet(ImportOptions? options, string sheetName)
     {
@@ -249,11 +277,24 @@ public static class Excel
         TemplateEngine.Render(template, output, value, options);
     }
 
-    public static Task SaveAsByTemplateAsync(string outputPath, string templatePath, object value, TemplateOptions? options = null, CancellationToken ct = default)
-        => Task.Run(() => SaveAsByTemplate(outputPath, templatePath, value, options), ct);
+    public static async Task SaveAsByTemplateAsync(string outputPath, string templatePath, object value, TemplateOptions? options = null, CancellationToken ct = default)
+    {
+        options ??= new TemplateOptions();
+        var directory = Path.GetDirectoryName(Path.GetFullPath(outputPath));
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        await using var template = OpenReadAsync(templatePath, ct);
+        await using var fs = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true);
+        await using var buffered = new BufferedStream(fs, 1 << 16);
+        await TemplateEngine.RenderAsync(template, buffered, value, options, ct).ConfigureAwait(false);
+    }
 
-    public static Task SaveAsByTemplateAsync(Stream output, Stream template, object value, TemplateOptions? options = null, CancellationToken ct = default)
-        => Task.Run(() => SaveAsByTemplate(output, template, value, options), ct);
+    public static async Task SaveAsByTemplateAsync(Stream output, Stream template, object value, TemplateOptions? options = null, CancellationToken ct = default)
+    {
+        options ??= new TemplateOptions();
+        var seekable = await EnsureSeekableAsync(template, ct).ConfigureAwait(false);
+        try { await TemplateEngine.RenderAsync(seekable, output, value, options, ct).ConfigureAwait(false); }
+        finally { if (seekable != template) await seekable.DisposeAsync().ConfigureAwait(false); }
+    }
 
     /// <summary>Renders a template into memory and returns the .xlsx bytes.</summary>
     public static byte[] GetAsByteArrayByTemplate(string templatePath, object value, TemplateOptions? options = null)
@@ -314,8 +355,30 @@ public static class Excel
         finally { if (own) seekable.Dispose(); }
     }
 
+    private static async Task<IReadOnlyList<string>> GetSheetNamesAsync(Stream stream, CancellationToken ct)
+    {
+        stream.Position = 0;
+        await using var pkg = await XlsxPackageReader.OpenAsync(stream, ct).ConfigureAwait(false);
+        return pkg.Sheets.Select(s => s.Name).ToList();
+    }
+
     private static FileStream OpenRead(string path) =>
         new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.SequentialScan);
+
+    private static FileStream OpenReadAsync(string path, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.Asynchronous | FileOptions.SequentialScan);
+    }
+
+    private static async ValueTask<Stream> EnsureSeekableAsync(Stream stream, CancellationToken ct)
+    {
+        if (stream.CanSeek) return stream;
+        var ms = new MemoryStream();
+        await stream.CopyToAsync(ms, ct).ConfigureAwait(false);
+        ms.Position = 0;
+        return ms;
+    }
 
     private static Stream EnsureSeekable(Stream stream, out bool ownsCopy)
     {

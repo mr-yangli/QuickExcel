@@ -12,7 +12,10 @@ namespace QuickExcel.Internal.OpenXml;
 internal static class CellImageReader
 {
     /// <summary>Maps the DISPIMG id (cNvPr/@name) to the image bytes stored in xl/media.</summary>
-    public static Dictionary<string, ExcelImage>? Read(ZipArchive zip)
+    public static Dictionary<string, ExcelImage>? Read(ZipArchive zip) =>
+        ReadAsync(zip, CancellationToken.None).GetAwaiter().GetResult();
+
+    public static async Task<Dictionary<string, ExcelImage>?> ReadAsync(ZipArchive zip, CancellationToken ct)
     {
         var part = zip.GetEntry("xl/cellimages.xml");
         if (part is null) return null;
@@ -22,8 +25,9 @@ internal static class CellImageReader
         var rels = zip.GetEntry("xl/_rels/cellimages.xml.rels");
         if (rels is not null)
         {
-            using var rx = XmlReader.Create(rels.Open(), XlsxPackageReader.Settings);
-            while (rx.Read())
+            await using var relsStream = await rels.OpenAsync(ct).ConfigureAwait(false);
+            using var rx = XmlReader.Create(relsStream, XlsxPackageReader.Settings);
+            while (await rx.ReadAsync().ConfigureAwait(false))
                 if (rx.NodeType == XmlNodeType.Element && rx.LocalName == "Relationship")
                 {
                     var id = rx.GetAttribute("Id") ?? "";
@@ -33,11 +37,12 @@ internal static class CellImageReader
         }
 
         var map = new Dictionary<string, ExcelImage>(StringComparer.OrdinalIgnoreCase);
-        using (var xml = XmlReader.Create(part.Open(), XlsxPackageReader.Settings))
+        await using (var partStream = await part.OpenAsync(ct).ConfigureAwait(false))
+        using (var xml = XmlReader.Create(partStream, XlsxPackageReader.Settings))
         {
             string? currentName = null;
             string? currentRid = null;
-            while (xml.Read())
+            while (await xml.ReadAsync().ConfigureAwait(false))
             {
                 if (xml.NodeType != XmlNodeType.Element) continue;
                 switch (xml.LocalName)
@@ -55,7 +60,8 @@ internal static class CellImageReader
                         && zip.GetEntry(mediaPath) is { } media && !map.ContainsKey(currentName))
                     {
                         using var ms = new MemoryStream();
-                        using (var es = media.Open()) es.CopyTo(ms);
+                        await using (var es = await media.OpenAsync(ct).ConfigureAwait(false))
+                            await es.CopyToAsync(ms, ct).ConfigureAwait(false);
                         try { map[currentName] = new ExcelImage(new ReadOnlyMemory<byte>(ms.ToArray())); }
                         catch { /* unknown format: skip */ }
                     }
@@ -70,16 +76,20 @@ internal static class CellImageReader
     /// <summary>
     /// Scans a worksheet for DISPIMG formula cells and returns (zero-based row, col) -> image id.
     /// </summary>
-    public static Dictionary<(int row, int col), string> ScanSheetFormulas(ZipArchive zip, string sheetPartPath)
+    public static Dictionary<(int row, int col), string> ScanSheetFormulas(ZipArchive zip, string sheetPartPath) =>
+        ScanSheetFormulasAsync(zip, sheetPartPath, CancellationToken.None).GetAwaiter().GetResult();
+
+    public static async Task<Dictionary<(int row, int col), string>> ScanSheetFormulasAsync(ZipArchive zip, string sheetPartPath, CancellationToken ct)
     {
         var result = new Dictionary<(int, int), string>();
         var entry = zip.GetEntry(sheetPartPath);
         if (entry is null) return result;
 
-        using var xml = XmlReader.Create(entry.Open(), XlsxPackageReader.Settings);
+        await using var stream = await entry.OpenAsync(ct).ConfigureAwait(false);
+        using var xml = XmlReader.Create(stream, XlsxPackageReader.Settings);
         int curRow = -1, curCol = -1;
 
-        while (xml.Read())
+        while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.NodeType != XmlNodeType.Element) continue;
             switch (xml.LocalName)
@@ -96,7 +106,7 @@ internal static class CellImageReader
                     }
                     break;
                 case "f":
-                    string text = xml.ReadElementContentAsString(); // leaves reader at next node
+                    string text = await xml.ReadElementContentAsStringAsync().ConfigureAwait(false);
                     int a = text.IndexOf("DISPIMG(\"", StringComparison.OrdinalIgnoreCase);
                     if (a >= 0)
                     {

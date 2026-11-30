@@ -79,6 +79,55 @@ internal sealed class StylesReader
         return new StylesReader(xfIds.ToArray(), flags);
     }
 
+    public static async ValueTask<StylesReader> ParseAsync(Stream stylesPart, CancellationToken ct)
+    {
+        using var owned = stylesPart;
+        if (owned is MemoryStream ms && ms.Length == 0) return Empty;
+        var customFmtCodes = new Dictionary<int, string>();
+        var xfIds = new List<int>();
+        bool inCellXfs = false;
+
+        using var xml = XmlReader.Create(owned, Settings);
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (xml.NodeType != XmlNodeType.Element)
+            {
+                if (xml.NodeType == XmlNodeType.EndElement && xml.LocalName == "cellXfs") inCellXfs = false;
+                continue;
+            }
+            switch (xml.LocalName)
+            {
+                case "numFmt":
+                {
+                    string? id = xml.GetAttribute("numFmtId");
+                    string? code = xml.GetAttribute("formatCode");
+                    if (id is not null && code is not null && int.TryParse(id, out int fid))
+                        customFmtCodes[fid] = code;
+                    break;
+                }
+                case "cellXfs":
+                    inCellXfs = true;
+                    break;
+                case "xf" when inCellXfs:
+                {
+                    string? id = xml.GetAttribute("numFmtId");
+                    xfIds.Add(int.TryParse(id, out int fid) ? fid : 0);
+                    break;
+                }
+            }
+        }
+
+        var flags = new bool[xfIds.Count];
+        for (int i = 0; i < xfIds.Count; i++)
+        {
+            int fid = xfIds[i];
+            flags[i] = BuiltinDateTimeFmtIds.Contains(fid)
+                || (customFmtCodes.TryGetValue(fid, out string? code) && LooksLikeDateTimeFormat(code));
+        }
+        return new StylesReader(xfIds.ToArray(), flags);
+    }
+
     /// <summary>True if a custom number format contains date/time tokens outside quotes/brackets.</summary>
     internal static bool LooksLikeDateTimeFormat(string fmt)
     {
@@ -106,6 +155,7 @@ internal sealed class StylesReader
 
     private static readonly XmlReaderSettings Settings = new()
     {
+        Async = true,
         IgnoreComments = true,
         IgnoreWhitespace = true,
         DtdProcessing = DtdProcessing.Prohibit,

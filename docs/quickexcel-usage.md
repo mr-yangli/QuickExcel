@@ -14,7 +14,7 @@ dotnet add package QuickExcel
 或在 csproj 中写死版本号（稳定档，`dotnet add package` 不带旗标即可）：
 
 ```xml
-<PackageReference Include="QuickExcel" Version="10.2.0" />
+<PackageReference Include="QuickExcel" Version="10.2.2" />
 ```
 
 包零依赖（不牵入任何第三方库），命名空间为 `QuickExcel`，一行 `using QuickExcel;` 就够。刚推送的新版本若安装不到，先清本机 NuGet 缓存：`dotnet nuget locals http-cache --clear`。

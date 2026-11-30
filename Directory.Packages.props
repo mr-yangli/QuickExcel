@@ -12,6 +12,7 @@
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
 
     <!-- 基准对照组。只在 benchmarks/ 出现：基准要的是"业界公认的快"，
          QuickExcel 本体的零依赖纪律不为它破例。 -->

@@ -8,6 +8,24 @@ QuickExcel 各版本的变更，倒序排列（最新在上）。
 > - 分档为 新增 / 变更 / 修复 / 移除；标 **破坏性** 的改动，消费方升级时要动代码。
 > - 版本日期取该版本在 NuGet 上可还原之日，不是提交日。
 
+## 10.2.2 — 2026-11-30
+
+### 新增
+
+- **.NET 11 Runtime Async**：`net11.0` 资产启用 `<Features>runtime-async=on</Features>`，异步方法由运行时管理挂起/恢复，不再生成编译器状态机；`net10.0` 资产不受影响。
+- **异步 I/O 测试**：`AsyncIoTests` 覆盖 `ImportAsync` / `SaveAsByTemplateAsync` 的异步流调用、调用方流不被关闭、预取消令牌抛异常。
+
+### 变更
+
+- **模板渲染流式化**：生成行不再一次性构建巨型 `XDocument`，改为编译模板行后直接写 `XmlWriter`；表达式每行只解析一次，去掉逐行 `XElement` 深拷贝与正则重跑。10 万行模板导出由约 987 ms / 505 MB 降到约 259 ms / 121 MB，约为 MiniExcel 的 2.2 倍速。
+- **热路径降分配**：`ValueConverter` 数值直通、`WorksheetReader` 复用内联字符串 `StringBuilder`、`ValueResolver` 改无锁缓存、`MediaCollector` 内容去重不再复制图片字节。
+- **基准对照**：导出/查询/模板三组基准补入 `QuickExcel_Async` 与 MiniExcel 对照，结果见 `artifacts/async-review/`。
+
+### 修复
+
+- 修复模板固定行高（`ht`/`customHeight`）在无图片时被丢弃、以及非 `@` 混合单元格的图片值误增行高的问题。
+- 包含 10.2.1（未上架）的 OPC 条目顺序、维度、重名表去重与媒体逐表落盘修复。
+
 ## 10.2.0 — 2026-11-25
 
 ### 新增

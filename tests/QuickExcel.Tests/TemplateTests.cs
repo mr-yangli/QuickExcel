@@ -66,6 +66,28 @@ public class TemplateTests : IDisposable
     }
 
     [Fact]
+    public async Task Empty_Sheet_Relationships_Are_Treated_As_Missing()
+    {
+        var tpl = MakeBasicTemplate();
+        using (var zip = ZipFile.Open(tpl, ZipArchiveMode.Update))
+        {
+            await using var entry = zip.CreateEntry("xl/worksheets/_rels/sheet1.xml.rels").Open();
+            await entry.WriteAsync(new byte[] { 0xEF, 0xBB, 0xBF, 0x0D, 0x0A });
+        }
+
+        var outp = TempPath("empty_rels.xlsx");
+        Excel.SaveAsByTemplate(outp, tpl, new Dictionary<string, object?>
+        {
+            ["Title"] = "空白关系文件",
+            ["items"] = new List<Item> { new() { Id = 1, Name = "张三", Salary = 1000m } },
+        });
+
+        var rows = Excel.Query(outp, useHeaderRow: false).ToList();
+        Assert.Equal(3, rows.Count);
+        Assert.Equal("张三", rows[2]["B"]);
+    }
+
+    [Fact]
     public void Empty_Collection_Drops_Expansion_Rows()
     {
         var tpl = MakeBasicTemplate();

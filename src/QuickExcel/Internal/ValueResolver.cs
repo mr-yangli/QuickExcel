@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Reflection;
 
@@ -11,8 +12,7 @@ namespace QuickExcel.Internal;
 /// </summary>
 internal static class ValueResolver
 {
-    private static readonly Dictionary<(Type, string), MemberInfo?> _members = new();
-    private static readonly object _gate = new();
+    private static readonly ConcurrentDictionary<(Type Type, string Name), MemberInfo?> _members = new();
 
     /// <summary>Resolves a dotted path against a root value. Returns false when any segment is missing.</summary>
     public static bool TryResolve(object? root, string path, out object? value)
@@ -57,19 +57,14 @@ internal static class ValueResolver
         return true;
     }
 
-    private static MemberInfo? LookupMember(Type type, string name)
-    {
-        var key = (type, name);
-        lock (_gate)
+    private static MemberInfo? LookupMember(Type type, string name) =>
+        _members.GetOrAdd((type, name), static key =>
         {
-            if (_members.TryGetValue(key, out var cached)) return cached;
-        }
-        MemberInfo? found = type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
-        if (found is null)
-            found = type.GetField(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
-        lock (_gate) _members[key] = found;
-        return found;
-    }
+            MemberInfo? found = key.Type.GetProperty(key.Name,
+                BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+            return found ?? key.Type.GetField(key.Name,
+                BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+        });
 
     /// <summary>True when the value should drive row expansion (a non-string enumerable).</summary>
     public static bool IsEnumerableValue(object? value) =>

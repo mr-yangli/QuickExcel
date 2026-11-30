@@ -1,0 +1,531 @@
+// Validating benchmarks:
+// ***** BenchmarkRunner: Start   *****
+// ***** Found 3 benchmark(s) in total *****
+// ***** Building 1 exe(s) in Parallel: Start   *****
+Unable to find .sln .slnx or .csproj file. Will use current directory E:\Resource\QuickNet to search for project file. If you don't use .sln file on purpose it should not be a problem.
+// start dotnet restore gen.csproj /p:ArtifactsPath=E:\Resource\QuickNet\excel\benchmarks\QuickExcel.Benchmarks\.bdn\1\a /p:BenchmarkDotNetGatherReferences=true --nodeReuse:false /p:UseSharedCompilation=false /p:Deterministic=true /p:Optimize=true in E:\Resource\QuickNet\excel\benchmarks\QuickExcel.Benchmarks\.bdn\1
+// command took 1.42 sec and exited with 0
+// start dotnet build gen.csproj -f net11.0 -c Release /p:ArtifactsPath=E:\Resource\QuickNet\excel\benchmarks\QuickExcel.Benchmarks\.bdn\1\a /p:BenchmarkDotNetGatherReferences=true --no-restore --nodeReuse:false /p:UseSharedCompilation=false /p:Deterministic=true /p:Optimize=true in E:\Resource\QuickNet\excel\benchmarks\QuickExcel.Benchmarks\.bdn\1
+// command took 6.14 sec and exited with 0
+// start dotnet build gen.csproj -f net11.0 -c Release /p:ArtifactsPath=E:\Resource\QuickNet\excel\benchmarks\QuickExcel.Benchmarks\.bdn\1\a --nodeReuse:false /p:UseSharedCompilation=false /p:Deterministic=true /p:Optimize=true in E:\Resource\QuickNet\excel\benchmarks\QuickExcel.Benchmarks\.bdn\1
+// command took 4.47 sec and exited with 0
+// ***** Done, took 00:00:12 (12.12 sec)   *****
+// Found 3 benchmarks:
+//   ExcelTemplateBenchmarks.QuickExcel_Sync: MediumRun(IterationCount=15, LaunchCount=2, WarmupCount=10) [Rows=100000]
+//   ExcelTemplateBenchmarks.QuickExcel_Async: MediumRun(IterationCount=15, LaunchCount=2, WarmupCount=10) [Rows=100000]
+//   ExcelTemplateBenchmarks.MiniExcel_Sync: MediumRun(IterationCount=15, LaunchCount=2, WarmupCount=10) [Rows=100000]
+
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: 高性能)
+// **************************
+// Benchmark: ExcelTemplateBenchmarks.QuickExcel_Sync: MediumRun(IterationCount=15, LaunchCount=2, WarmupCount=10) [Rows=100000]
+// *** Execute ***
+// Launch: 1 / 2
+// Execute: dotnet QuickExcel.Benchmarks-gen.dll --ipcPort 58365 --benchmarkName "ExcelTemplateBenchmarks.QuickExcel_Sync(Rows: 100000)" --job MediumRun --diagnoserRunMode 0 --benchmarkId 0 in E:\Resource\QuickNet\excel\benchmarks\QuickExcel.Benchmarks\.bdn\1\b
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.16.0-preview.2
+// Runtime=.NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: MediumRun(IterationCount=15, LaunchCount=2, WarmupCount=10)
+
+WorkloadJitting  1: 1 op, 464866400.00 ns, 464.8664 ms/op
+WorkloadJitting  2: 1 op, 482914500.00 ns, 482.9145 ms/op
+
+WorkloadWarmup   1: 1 op, 469698700.00 ns, 469.6987 ms/op
+WorkloadWarmup   2: 1 op, 459468200.00 ns, 459.4682 ms/op
+WorkloadWarmup   3: 1 op, 466646500.00 ns, 466.6465 ms/op
+WorkloadWarmup   4: 1 op, 483851900.00 ns, 483.8519 ms/op
+WorkloadWarmup   5: 1 op, 476198200.00 ns, 476.1982 ms/op
+WorkloadWarmup   6: 1 op, 456604700.00 ns, 456.6047 ms/op
+WorkloadWarmup   7: 1 op, 466618500.00 ns, 466.6185 ms/op
+WorkloadWarmup   8: 1 op, 458879300.00 ns, 458.8793 ms/op
+WorkloadWarmup   9: 1 op, 468138200.00 ns, 468.1382 ms/op
+WorkloadWarmup  10: 1 op, 476404600.00 ns, 476.4046 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 473881700.00 ns, 473.8817 ms/op
+WorkloadActual   2: 1 op, 462371900.00 ns, 462.3719 ms/op
+WorkloadActual   3: 1 op, 474550600.00 ns, 474.5506 ms/op
+WorkloadActual   4: 1 op, 471727800.00 ns, 471.7278 ms/op
+WorkloadActual   5: 1 op, 463501400.00 ns, 463.5014 ms/op
+WorkloadActual   6: 1 op, 466768300.00 ns, 466.7683 ms/op
+WorkloadActual   7: 1 op, 469993600.00 ns, 469.9936 ms/op
+WorkloadActual   8: 1 op, 468506000.00 ns, 468.5060 ms/op
+WorkloadActual   9: 1 op, 466922700.00 ns, 466.9227 ms/op
+WorkloadActual  10: 1 op, 457982700.00 ns, 457.9827 ms/op
+WorkloadActual  11: 1 op, 462796200.00 ns, 462.7962 ms/op
+WorkloadActual  12: 1 op, 467061800.00 ns, 467.0618 ms/op
+WorkloadActual  13: 1 op, 462459000.00 ns, 462.4590 ms/op
+WorkloadActual  14: 1 op, 462816300.00 ns, 462.8163 ms/op
+WorkloadActual  15: 1 op, 463685600.00 ns, 463.6856 ms/op
+
+// AfterActualRun
+// BeforeExtraIteration
+// AfterExtraIteration
+WorkloadExtra    1: 1 op, 457515800.00 ns, 457.5158 ms/op
+WorkloadResult   1: 1 op, 473881700.00 ns, 473.8817 ms/op
+WorkloadResult   2: 1 op, 462371900.00 ns, 462.3719 ms/op
+WorkloadResult   3: 1 op, 474550600.00 ns, 474.5506 ms/op
+WorkloadResult   4: 1 op, 471727800.00 ns, 471.7278 ms/op
+WorkloadResult   5: 1 op, 463501400.00 ns, 463.5014 ms/op
+WorkloadResult   6: 1 op, 466768300.00 ns, 466.7683 ms/op
+WorkloadResult   7: 1 op, 469993600.00 ns, 469.9936 ms/op
+WorkloadResult   8: 1 op, 468506000.00 ns, 468.5060 ms/op
+WorkloadResult   9: 1 op, 466922700.00 ns, 466.9227 ms/op
+WorkloadResult  10: 1 op, 457982700.00 ns, 457.9827 ms/op
+WorkloadResult  11: 1 op, 462796200.00 ns, 462.7962 ms/op
+WorkloadResult  12: 1 op, 467061800.00 ns, 467.0618 ms/op
+WorkloadResult  13: 1 op, 462459000.00 ns, 462.4590 ms/op
+WorkloadResult  14: 1 op, 462816300.00 ns, 462.8163 ms/op
+WorkloadResult  15: 1 op, 463685600.00 ns, 463.6856 ms/op
+// GC:  51 4 3 462756232 1
+
+// AfterAll
+// Benchmark Process 41676 has exited with code 0.
+// Launch: 2 / 2
+// Execute: dotnet QuickExcel.Benchmarks-gen.dll --ipcPort 52530 --benchmarkName "ExcelTemplateBenchmarks.QuickExcel_Sync(Rows: 100000)" --job MediumRun --diagnoserRunMode 3 --benchmarkId 0 in E:\Resource\QuickNet\excel\benchmarks\QuickExcel.Benchmarks\.bdn\1\b
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.16.0-preview.2
+// Runtime=.NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: MediumRun(IterationCount=15, LaunchCount=2, WarmupCount=10)
+
+WorkloadJitting  1: 1 op, 488478000.00 ns, 488.4780 ms/op
+WorkloadJitting  2: 1 op, 466632300.00 ns, 466.6323 ms/op
+
+WorkloadWarmup   1: 1 op, 486598100.00 ns, 486.5981 ms/op
+WorkloadWarmup   2: 1 op, 478207500.00 ns, 478.2075 ms/op
+WorkloadWarmup   3: 1 op, 478045600.00 ns, 478.0456 ms/op
+WorkloadWarmup   4: 1 op, 476780300.00 ns, 476.7803 ms/op
+WorkloadWarmup   5: 1 op, 472292500.00 ns, 472.2925 ms/op
+WorkloadWarmup   6: 1 op, 465997300.00 ns, 465.9973 ms/op
+WorkloadWarmup   7: 1 op, 477617000.00 ns, 477.6170 ms/op
+WorkloadWarmup   8: 1 op, 466927900.00 ns, 466.9279 ms/op
+WorkloadWarmup   9: 1 op, 481661200.00 ns, 481.6612 ms/op
+WorkloadWarmup  10: 1 op, 489680000.00 ns, 489.6800 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 476178600.00 ns, 476.1786 ms/op
+WorkloadActual   2: 1 op, 485446600.00 ns, 485.4466 ms/op
+WorkloadActual   3: 1 op, 472865400.00 ns, 472.8654 ms/op
+WorkloadActual   4: 1 op, 492175000.00 ns, 492.1750 ms/op
+WorkloadActual   5: 1 op, 495525000.00 ns, 495.5250 ms/op
+WorkloadActual   6: 1 op, 495078700.00 ns, 495.0787 ms/op
+WorkloadActual   7: 1 op, 476290800.00 ns, 476.2908 ms/op
+WorkloadActual   8: 1 op, 488911800.00 ns, 488.9118 ms/op
+WorkloadActual   9: 1 op, 463285200.00 ns, 463.2852 ms/op
+WorkloadActual  10: 1 op, 478370500.00 ns, 478.3705 ms/op
+WorkloadActual  11: 1 op, 472005600.00 ns, 472.0056 ms/op
+WorkloadActual  12: 1 op, 461311300.00 ns, 461.3113 ms/op
+WorkloadActual  13: 1 op, 486316700.00 ns, 486.3167 ms/op
+WorkloadActual  14: 1 op, 475487500.00 ns, 475.4875 ms/op
+WorkloadActual  15: 1 op, 499338500.00 ns, 499.3385 ms/op
+
+// AfterActualRun
+// BeforeExtraIteration
+// AfterExtraIteration
+WorkloadExtra    1: 1 op, 457018000.00 ns, 457.0180 ms/op
+WorkloadResult   1: 1 op, 476178600.00 ns, 476.1786 ms/op
+WorkloadResult   2: 1 op, 485446600.00 ns, 485.4466 ms/op
+WorkloadResult   3: 1 op, 472865400.00 ns, 472.8654 ms/op
+WorkloadResult   4: 1 op, 492175000.00 ns, 492.1750 ms/op
+WorkloadResult   5: 1 op, 495525000.00 ns, 495.5250 ms/op
+WorkloadResult   6: 1 op, 495078700.00 ns, 495.0787 ms/op
+WorkloadResult   7: 1 op, 476290800.00 ns, 476.2908 ms/op
+WorkloadResult   8: 1 op, 488911800.00 ns, 488.9118 ms/op
+WorkloadResult   9: 1 op, 463285200.00 ns, 463.2852 ms/op
+WorkloadResult  10: 1 op, 478370500.00 ns, 478.3705 ms/op
+WorkloadResult  11: 1 op, 472005600.00 ns, 472.0056 ms/op
+WorkloadResult  12: 1 op, 461311300.00 ns, 461.3113 ms/op
+WorkloadResult  13: 1 op, 486316700.00 ns, 486.3167 ms/op
+WorkloadResult  14: 1 op, 475487500.00 ns, 475.4875 ms/op
+WorkloadResult  15: 1 op, 499338500.00 ns, 499.3385 ms/op
+// GC:  51 4 3 462755928 1
+
+// AfterAll
+// Benchmark Process 28180 has exited with code 0.
+
+Mean = 473.787 ms, StdErr = 2.115 ms (0.45%), N = 30, StdDev = 11.583 ms
+Min = 457.983 ms, Q1 = 463.547 ms, Median = 471.867 ms, Q3 = 477.851 ms, Max = 499.339 ms
+IQR = 14.303 ms, LowerFence = 442.093 ms, UpperFence = 499.305 ms
+ConfidenceInterval = [466.049 ms; 481.526 ms] (CI 99.9%), Margin = 7.738 ms (1.63% of Mean)
+Skewness = 0.73, Kurtosis = 2.33, MValue = 2
+
+// ** Remained 2 (66.7%) benchmark(s) to run. Estimated finish 2026-11-30 11:57 (0h 1m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: 高性能)
+// **************************
+// Benchmark: ExcelTemplateBenchmarks.QuickExcel_Async: MediumRun(IterationCount=15, LaunchCount=2, WarmupCount=10) [Rows=100000]
+// *** Execute ***
+// Launch: 1 / 2
+// Execute: dotnet QuickExcel.Benchmarks-gen.dll --ipcPort 60495 --benchmarkName "ExcelTemplateBenchmarks.QuickExcel_Async(Rows: 100000)" --job MediumRun --diagnoserRunMode 0 --benchmarkId 1 in E:\Resource\QuickNet\excel\benchmarks\QuickExcel.Benchmarks\.bdn\1\b
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.16.0-preview.2
+// Runtime=.NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: MediumRun(IterationCount=15, LaunchCount=2, WarmupCount=10)
+
+WorkloadJitting  1: 1 op, 464907000.00 ns, 464.9070 ms/op
+WorkloadJitting  2: 1 op, 480213700.00 ns, 480.2137 ms/op
+
+WorkloadWarmup   1: 1 op, 470803700.00 ns, 470.8037 ms/op
+WorkloadWarmup   2: 1 op, 464567900.00 ns, 464.5679 ms/op
+WorkloadWarmup   3: 1 op, 462830700.00 ns, 462.8307 ms/op
+WorkloadWarmup   4: 1 op, 468123900.00 ns, 468.1239 ms/op
+WorkloadWarmup   5: 1 op, 459980000.00 ns, 459.9800 ms/op
+WorkloadWarmup   6: 1 op, 464998700.00 ns, 464.9987 ms/op
+WorkloadWarmup   7: 1 op, 461896700.00 ns, 461.8967 ms/op
+WorkloadWarmup   8: 1 op, 471000600.00 ns, 471.0006 ms/op
+WorkloadWarmup   9: 1 op, 480544100.00 ns, 480.5441 ms/op
+WorkloadWarmup  10: 1 op, 478479300.00 ns, 478.4793 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 473978100.00 ns, 473.9781 ms/op
+WorkloadActual   2: 1 op, 495177800.00 ns, 495.1778 ms/op
+WorkloadActual   3: 1 op, 468711700.00 ns, 468.7117 ms/op
+WorkloadActual   4: 1 op, 475327700.00 ns, 475.3277 ms/op
+WorkloadActual   5: 1 op, 475308400.00 ns, 475.3084 ms/op
+WorkloadActual   6: 1 op, 475457500.00 ns, 475.4575 ms/op
+WorkloadActual   7: 1 op, 504784800.00 ns, 504.7848 ms/op
+WorkloadActual   8: 1 op, 482472100.00 ns, 482.4721 ms/op
+WorkloadActual   9: 1 op, 488193800.00 ns, 488.1938 ms/op
+WorkloadActual  10: 1 op, 463578000.00 ns, 463.5780 ms/op
+WorkloadActual  11: 1 op, 467757900.00 ns, 467.7579 ms/op
+WorkloadActual  12: 1 op, 459862800.00 ns, 459.8628 ms/op
+WorkloadActual  13: 1 op, 464646800.00 ns, 464.6468 ms/op
+WorkloadActual  14: 1 op, 460088100.00 ns, 460.0881 ms/op
+WorkloadActual  15: 1 op, 464682700.00 ns, 464.6827 ms/op
+
+// AfterActualRun
+// BeforeExtraIteration
+// AfterExtraIteration
+WorkloadExtra    1: 1 op, 459063100.00 ns, 459.0631 ms/op
+WorkloadResult   1: 1 op, 473978100.00 ns, 473.9781 ms/op
+WorkloadResult   2: 1 op, 495177800.00 ns, 495.1778 ms/op
+WorkloadResult   3: 1 op, 468711700.00 ns, 468.7117 ms/op
+WorkloadResult   4: 1 op, 475327700.00 ns, 475.3277 ms/op
+WorkloadResult   5: 1 op, 475308400.00 ns, 475.3084 ms/op
+WorkloadResult   6: 1 op, 475457500.00 ns, 475.4575 ms/op
+WorkloadResult   7: 1 op, 482472100.00 ns, 482.4721 ms/op
+WorkloadResult   8: 1 op, 488193800.00 ns, 488.1938 ms/op
+WorkloadResult   9: 1 op, 463578000.00 ns, 463.5780 ms/op
+WorkloadResult  10: 1 op, 467757900.00 ns, 467.7579 ms/op
+WorkloadResult  11: 1 op, 459862800.00 ns, 459.8628 ms/op
+WorkloadResult  12: 1 op, 464646800.00 ns, 464.6468 ms/op
+WorkloadResult  13: 1 op, 460088100.00 ns, 460.0881 ms/op
+WorkloadResult  14: 1 op, 464682700.00 ns, 464.6827 ms/op
+// GC:  51 4 3 462758208 1
+
+// AfterAll
+// Benchmark Process 8068 has exited with code 0.
+// Launch: 2 / 2
+// Execute: dotnet QuickExcel.Benchmarks-gen.dll --ipcPort 52368 --benchmarkName "ExcelTemplateBenchmarks.QuickExcel_Async(Rows: 100000)" --job MediumRun --diagnoserRunMode 3 --benchmarkId 1 in E:\Resource\QuickNet\excel\benchmarks\QuickExcel.Benchmarks\.bdn\1\b
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.16.0-preview.2
+// Runtime=.NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: MediumRun(IterationCount=15, LaunchCount=2, WarmupCount=10)
+
+WorkloadJitting  1: 1 op, 465619300.00 ns, 465.6193 ms/op
+WorkloadJitting  2: 1 op, 471431100.00 ns, 471.4311 ms/op
+
+WorkloadWarmup   1: 1 op, 468745400.00 ns, 468.7454 ms/op
+WorkloadWarmup   2: 1 op, 467138000.00 ns, 467.1380 ms/op
+WorkloadWarmup   3: 1 op, 478066800.00 ns, 478.0668 ms/op
+WorkloadWarmup   4: 1 op, 460731400.00 ns, 460.7314 ms/op
+WorkloadWarmup   5: 1 op, 465028500.00 ns, 465.0285 ms/op
+WorkloadWarmup   6: 1 op, 468410500.00 ns, 468.4105 ms/op
+WorkloadWarmup   7: 1 op, 473470100.00 ns, 473.4701 ms/op
+WorkloadWarmup   8: 1 op, 458952400.00 ns, 458.9524 ms/op
+WorkloadWarmup   9: 1 op, 463537100.00 ns, 463.5371 ms/op
+WorkloadWarmup  10: 1 op, 463167600.00 ns, 463.1676 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 482008500.00 ns, 482.0085 ms/op
+WorkloadActual   2: 1 op, 465116900.00 ns, 465.1169 ms/op
+WorkloadActual   3: 1 op, 465303200.00 ns, 465.3032 ms/op
+WorkloadActual   4: 1 op, 464818900.00 ns, 464.8189 ms/op
+WorkloadActual   5: 1 op, 462109300.00 ns, 462.1093 ms/op
+WorkloadActual   6: 1 op, 461980800.00 ns, 461.9808 ms/op
+WorkloadActual   7: 1 op, 464840500.00 ns, 464.8405 ms/op
+WorkloadActual   8: 1 op, 480762600.00 ns, 480.7626 ms/op
+WorkloadActual   9: 1 op, 463015000.00 ns, 463.0150 ms/op
+WorkloadActual  10: 1 op, 460771800.00 ns, 460.7718 ms/op
+WorkloadActual  11: 1 op, 465326000.00 ns, 465.3260 ms/op
+WorkloadActual  12: 1 op, 479495100.00 ns, 479.4951 ms/op
+WorkloadActual  13: 1 op, 495617200.00 ns, 495.6172 ms/op
+WorkloadActual  14: 1 op, 467627000.00 ns, 467.6270 ms/op
+WorkloadActual  15: 1 op, 480105800.00 ns, 480.1058 ms/op
+
+// AfterActualRun
+// BeforeExtraIteration
+// AfterExtraIteration
+WorkloadExtra    1: 1 op, 486545000.00 ns, 486.5450 ms/op
+WorkloadResult   1: 1 op, 482008500.00 ns, 482.0085 ms/op
+WorkloadResult   2: 1 op, 465116900.00 ns, 465.1169 ms/op
+WorkloadResult   3: 1 op, 465303200.00 ns, 465.3032 ms/op
+WorkloadResult   4: 1 op, 464818900.00 ns, 464.8189 ms/op
+WorkloadResult   5: 1 op, 462109300.00 ns, 462.1093 ms/op
+WorkloadResult   6: 1 op, 461980800.00 ns, 461.9808 ms/op
+WorkloadResult   7: 1 op, 464840500.00 ns, 464.8405 ms/op
+WorkloadResult   8: 1 op, 480762600.00 ns, 480.7626 ms/op
+WorkloadResult   9: 1 op, 463015000.00 ns, 463.0150 ms/op
+WorkloadResult  10: 1 op, 460771800.00 ns, 460.7718 ms/op
+WorkloadResult  11: 1 op, 465326000.00 ns, 465.3260 ms/op
+WorkloadResult  12: 1 op, 479495100.00 ns, 479.4951 ms/op
+WorkloadResult  13: 1 op, 495617200.00 ns, 495.6172 ms/op
+WorkloadResult  14: 1 op, 467627000.00 ns, 467.6270 ms/op
+WorkloadResult  15: 1 op, 480105800.00 ns, 480.1058 ms/op
+// GC:  51 4 3 462758144 1
+
+// AfterAll
+// Benchmark Process 55456 has exited with code 0.
+
+Mean = 471.522 ms, StdErr = 1.908 ms (0.40%), N = 29, StdDev = 10.277 ms
+Min = 459.863 ms, Q1 = 464.647 ms, Median = 467.627 ms, Q3 = 479.495 ms, Max = 495.617 ms
+IQR = 14.848 ms, LowerFence = 442.374 ms, UpperFence = 501.768 ms
+ConfidenceInterval = [464.511 ms; 478.533 ms] (CI 99.9%), Margin = 7.011 ms (1.49% of Mean)
+Skewness = 0.86, Kurtosis = 2.66, MValue = 2
+
+// ** Remained 1 (33.3%) benchmark(s) to run. Estimated finish 2026-11-30 11:57 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: 高性能)
+// **************************
+// Benchmark: ExcelTemplateBenchmarks.MiniExcel_Sync: MediumRun(IterationCount=15, LaunchCount=2, WarmupCount=10) [Rows=100000]
+// *** Execute ***
+// Launch: 1 / 2
+// Execute: dotnet QuickExcel.Benchmarks-gen.dll --ipcPort 55452 --benchmarkName "ExcelTemplateBenchmarks.MiniExcel_Sync(Rows: 100000)" --job MediumRun --diagnoserRunMode 0 --benchmarkId 2 in E:\Resource\QuickNet\excel\benchmarks\QuickExcel.Benchmarks\.bdn\1\b
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.16.0-preview.2
+// Runtime=.NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: MediumRun(IterationCount=15, LaunchCount=2, WarmupCount=10)
+
+WorkloadJitting  1: 1 op, 603001400.00 ns, 603.0014 ms/op
+WorkloadJitting  2: 1 op, 591591700.00 ns, 591.5917 ms/op
+
+WorkloadWarmup   1: 1 op, 601469900.00 ns, 601.4699 ms/op
+WorkloadWarmup   2: 1 op, 601579100.00 ns, 601.5791 ms/op
+WorkloadWarmup   3: 1 op, 592247700.00 ns, 592.2477 ms/op
+WorkloadWarmup   4: 1 op, 594492600.00 ns, 594.4926 ms/op
+WorkloadWarmup   5: 1 op, 604637800.00 ns, 604.6378 ms/op
+WorkloadWarmup   6: 1 op, 598683200.00 ns, 598.6832 ms/op
+WorkloadWarmup   7: 1 op, 591883600.00 ns, 591.8836 ms/op
+WorkloadWarmup   8: 1 op, 607769200.00 ns, 607.7692 ms/op
+WorkloadWarmup   9: 1 op, 602014900.00 ns, 602.0149 ms/op
+WorkloadWarmup  10: 1 op, 591977200.00 ns, 591.9772 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 600548100.00 ns, 600.5481 ms/op
+WorkloadActual   2: 1 op, 611292200.00 ns, 611.2922 ms/op
+WorkloadActual   3: 1 op, 588383000.00 ns, 588.3830 ms/op
+WorkloadActual   4: 1 op, 593660300.00 ns, 593.6603 ms/op
+WorkloadActual   5: 1 op, 596541600.00 ns, 596.5416 ms/op
+WorkloadActual   6: 1 op, 590319700.00 ns, 590.3197 ms/op
+WorkloadActual   7: 1 op, 591216400.00 ns, 591.2164 ms/op
+WorkloadActual   8: 1 op, 595642100.00 ns, 595.6421 ms/op
+WorkloadActual   9: 1 op, 593357600.00 ns, 593.3576 ms/op
+WorkloadActual  10: 1 op, 592395400.00 ns, 592.3954 ms/op
+WorkloadActual  11: 1 op, 594677800.00 ns, 594.6778 ms/op
+WorkloadActual  12: 1 op, 596261900.00 ns, 596.2619 ms/op
+WorkloadActual  13: 1 op, 598602600.00 ns, 598.6026 ms/op
+WorkloadActual  14: 1 op, 596723100.00 ns, 596.7231 ms/op
+WorkloadActual  15: 1 op, 594935100.00 ns, 594.9351 ms/op
+
+// AfterActualRun
+// BeforeExtraIteration
+// AfterExtraIteration
+WorkloadExtra    1: 1 op, 593850400.00 ns, 593.8504 ms/op
+WorkloadResult   1: 1 op, 600548100.00 ns, 600.5481 ms/op
+WorkloadResult   2: 1 op, 588383000.00 ns, 588.3830 ms/op
+WorkloadResult   3: 1 op, 593660300.00 ns, 593.6603 ms/op
+WorkloadResult   4: 1 op, 596541600.00 ns, 596.5416 ms/op
+WorkloadResult   5: 1 op, 590319700.00 ns, 590.3197 ms/op
+WorkloadResult   6: 1 op, 591216400.00 ns, 591.2164 ms/op
+WorkloadResult   7: 1 op, 595642100.00 ns, 595.6421 ms/op
+WorkloadResult   8: 1 op, 593357600.00 ns, 593.3576 ms/op
+WorkloadResult   9: 1 op, 592395400.00 ns, 592.3954 ms/op
+WorkloadResult  10: 1 op, 594677800.00 ns, 594.6778 ms/op
+WorkloadResult  11: 1 op, 596261900.00 ns, 596.2619 ms/op
+WorkloadResult  12: 1 op, 598602600.00 ns, 598.6026 ms/op
+WorkloadResult  13: 1 op, 596723100.00 ns, 596.7231 ms/op
+WorkloadResult  14: 1 op, 594935100.00 ns, 594.9351 ms/op
+// GC:  94 1 0 790225152 1
+
+// AfterAll
+// Benchmark Process 8624 has exited with code 0.
+// Launch: 2 / 2
+// Execute: dotnet QuickExcel.Benchmarks-gen.dll --ipcPort 51964 --benchmarkName "ExcelTemplateBenchmarks.MiniExcel_Sync(Rows: 100000)" --job MediumRun --diagnoserRunMode 3 --benchmarkId 2 in E:\Resource\QuickNet\excel\benchmarks\QuickExcel.Benchmarks\.bdn\1\b
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.16.0-preview.2
+// Runtime=.NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: MediumRun(IterationCount=15, LaunchCount=2, WarmupCount=10)
+
+WorkloadJitting  1: 1 op, 603430100.00 ns, 603.4301 ms/op
+WorkloadJitting  2: 1 op, 599291100.00 ns, 599.2911 ms/op
+
+WorkloadWarmup   1: 1 op, 590674000.00 ns, 590.6740 ms/op
+WorkloadWarmup   2: 1 op, 586856600.00 ns, 586.8566 ms/op
+WorkloadWarmup   3: 1 op, 597253900.00 ns, 597.2539 ms/op
+WorkloadWarmup   4: 1 op, 592749400.00 ns, 592.7494 ms/op
+WorkloadWarmup   5: 1 op, 591363100.00 ns, 591.3631 ms/op
+WorkloadWarmup   6: 1 op, 594289400.00 ns, 594.2894 ms/op
+WorkloadWarmup   7: 1 op, 591605100.00 ns, 591.6051 ms/op
+WorkloadWarmup   8: 1 op, 592274400.00 ns, 592.2744 ms/op
+WorkloadWarmup   9: 1 op, 595477500.00 ns, 595.4775 ms/op
+WorkloadWarmup  10: 1 op, 620019800.00 ns, 620.0198 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 618168700.00 ns, 618.1687 ms/op
+WorkloadActual   2: 1 op, 603732600.00 ns, 603.7326 ms/op
+WorkloadActual   3: 1 op, 595719400.00 ns, 595.7194 ms/op
+WorkloadActual   4: 1 op, 610182600.00 ns, 610.1826 ms/op
+WorkloadActual   5: 1 op, 591364700.00 ns, 591.3647 ms/op
+WorkloadActual   6: 1 op, 598043600.00 ns, 598.0436 ms/op
+WorkloadActual   7: 1 op, 586469400.00 ns, 586.4694 ms/op
+WorkloadActual   8: 1 op, 591194600.00 ns, 591.1946 ms/op
+WorkloadActual   9: 1 op, 590784700.00 ns, 590.7847 ms/op
+WorkloadActual  10: 1 op, 594029400.00 ns, 594.0294 ms/op
+WorkloadActual  11: 1 op, 589348000.00 ns, 589.3480 ms/op
+WorkloadActual  12: 1 op, 593067000.00 ns, 593.0670 ms/op
+WorkloadActual  13: 1 op, 595213300.00 ns, 595.2133 ms/op
+WorkloadActual  14: 1 op, 598750400.00 ns, 598.7504 ms/op
+WorkloadActual  15: 1 op, 593749800.00 ns, 593.7498 ms/op
+
+// AfterActualRun
+// BeforeExtraIteration
+// AfterExtraIteration
+WorkloadExtra    1: 1 op, 612683600.00 ns, 612.6836 ms/op
+WorkloadResult   1: 1 op, 603732600.00 ns, 603.7326 ms/op
+WorkloadResult   2: 1 op, 595719400.00 ns, 595.7194 ms/op
+WorkloadResult   3: 1 op, 591364700.00 ns, 591.3647 ms/op
+WorkloadResult   4: 1 op, 598043600.00 ns, 598.0436 ms/op
+WorkloadResult   5: 1 op, 586469400.00 ns, 586.4694 ms/op
+WorkloadResult   6: 1 op, 591194600.00 ns, 591.1946 ms/op
+WorkloadResult   7: 1 op, 590784700.00 ns, 590.7847 ms/op
+WorkloadResult   8: 1 op, 594029400.00 ns, 594.0294 ms/op
+WorkloadResult   9: 1 op, 589348000.00 ns, 589.3480 ms/op
+WorkloadResult  10: 1 op, 593067000.00 ns, 593.0670 ms/op
+WorkloadResult  11: 1 op, 595213300.00 ns, 595.2133 ms/op
+WorkloadResult  12: 1 op, 598750400.00 ns, 598.7504 ms/op
+WorkloadResult  13: 1 op, 593749800.00 ns, 593.7498 ms/op
+// GC:  94 1 0 790225152 1
+
+// AfterAll
+// Benchmark Process 11536 has exited with code 0.
+
+Mean = 594.249 ms, StdErr = 0.739 ms (0.12%), N = 27, StdDev = 3.842 ms
+Min = 586.469 ms, Q1 = 591.291 ms, Median = 594.029 ms, Q3 = 596.402 ms, Max = 603.733 ms
+IQR = 5.111 ms, LowerFence = 583.624 ms, UpperFence = 604.069 ms
+ConfidenceInterval = [591.508 ms; 596.990 ms] (CI 99.9%), Margin = 2.741 ms (0.46% of Mean)
+Skewness = 0.26, Kurtosis = 2.85, MValue = 2
+
+// ** Remained 0 (0.0%) benchmark(s) to run. Estimated finish 2026-11-30 11:57 (0h 0m from now) **
+Successfully reverted power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: 高性能)
+// ***** BenchmarkRunner: Finish  *****
+
+// * Export *
+  excel\artifacts\async-review\excel-template-medium-results-final\results\ExcelTemplateBenchmarks-report.csv
+  excel\artifacts\async-review\excel-template-medium-results-final\results\ExcelTemplateBenchmarks-report-github.md
+  excel\artifacts\async-review\excel-template-medium-results-final\results\ExcelTemplateBenchmarks-report.html
+
+// * Detailed results *
+ExcelTemplateBenchmarks.QuickExcel_Sync: MediumRun(IterationCount=15, LaunchCount=2, WarmupCount=10) [Rows=100000]
+Runtime = .NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 473.787 ms, StdErr = 2.115 ms (0.45%), N = 30, StdDev = 11.583 ms
+Min = 457.983 ms, Q1 = 463.547 ms, Median = 471.867 ms, Q3 = 477.851 ms, Max = 499.339 ms
+IQR = 14.303 ms, LowerFence = 442.093 ms, UpperFence = 499.305 ms
+ConfidenceInterval = [466.049 ms; 481.526 ms] (CI 99.9%), Margin = 7.738 ms (1.63% of Mean)
+Skewness = 0.73, Kurtosis = 2.33, MValue = 2
+-------------------- Histogram --------------------
+[453.090 ms ; 472.081 ms) | @@@@@@@@@@@@@@@@
+[472.081 ms ; 486.012 ms) | @@@@@@@@
+[486.012 ms ; 504.231 ms) | @@@@@@
+---------------------------------------------------
+
+ExcelTemplateBenchmarks.QuickExcel_Async: MediumRun(IterationCount=15, LaunchCount=2, WarmupCount=10) [Rows=100000]
+Runtime = .NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 471.522 ms, StdErr = 1.908 ms (0.40%), N = 29, StdDev = 10.277 ms
+Min = 459.863 ms, Q1 = 464.647 ms, Median = 467.627 ms, Q3 = 479.495 ms, Max = 495.617 ms
+IQR = 14.848 ms, LowerFence = 442.374 ms, UpperFence = 501.768 ms
+ConfidenceInterval = [464.511 ms; 478.533 ms] (CI 99.9%), Margin = 7.011 ms (1.49% of Mean)
+Skewness = 0.86, Kurtosis = 2.66, MValue = 2
+-------------------- Histogram --------------------
+[459.172 ms ; 473.443 ms) | @@@@@@@@@@@@@@@@@
+[473.443 ms ; 496.825 ms) | @@@@@@@@@@@@
+---------------------------------------------------
+
+ExcelTemplateBenchmarks.MiniExcel_Sync: MediumRun(IterationCount=15, LaunchCount=2, WarmupCount=10) [Rows=100000]
+Runtime = .NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 594.249 ms, StdErr = 0.739 ms (0.12%), N = 27, StdDev = 3.842 ms
+Min = 586.469 ms, Q1 = 591.291 ms, Median = 594.029 ms, Q3 = 596.402 ms, Max = 603.733 ms
+IQR = 5.111 ms, LowerFence = 583.624 ms, UpperFence = 604.069 ms
+ConfidenceInterval = [591.508 ms; 596.990 ms] (CI 99.9%), Margin = 2.741 ms (0.46% of Mean)
+Skewness = 0.26, Kurtosis = 2.85, MValue = 2
+-------------------- Histogram --------------------
+[584.788 ms ; 605.414 ms) | @@@@@@@@@@@@@@@@@@@@@@@@@@@
+---------------------------------------------------
+
+// * Summary *
+
+BenchmarkDotNet v0.16.0-preview.2, Windows 11 (10.0.26300.9974)
+AMD Ryzen 7 5700G with Radeon Graphics 3.79GHz, 1 CPU, 16 logical and 8 physical cores
+Memory: 31.34 GB Total, 7.35 GB Available
+.NET SDK 11.0.100
+  [Host]    : .NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v3
+  MediumRun : .NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v3
+
+Job=MediumRun  IterationCount=15  LaunchCount=2  
+WarmupCount=10  
+
+| Method           | Rows   | Mean     | Error   | StdDev   | Ratio | RatioSD | Gen0       | Gen1      | Gen2      | Allocated | Alloc Ratio |
+|----------------- |------- |---------:|--------:|---------:|------:|--------:|-----------:|----------:|----------:|----------:|------------:|
+| QuickExcel_Sync  | 100000 | 473.8 ms | 7.74 ms | 11.58 ms |  1.00 |    0.00 | 51000.0000 | 4000.0000 | 3000.0000 | 441.32 MB |        1.00 |
+| QuickExcel_Async | 100000 | 471.5 ms | 7.01 ms | 10.28 ms |  1.00 |    0.03 | 51000.0000 | 4000.0000 | 3000.0000 | 441.32 MB |        1.00 |
+| MiniExcel_Sync   | 100000 | 594.2 ms | 2.74 ms |  3.84 ms |  1.25 |    0.03 | 94000.0000 | 1000.0000 |         - | 753.62 MB |        1.71 |
+
+// * Hints *
+Outliers
+  ExcelTemplateBenchmarks.QuickExcel_Sync: MediumRun  -> 1 outlier  was  removed (499.34 ms)
+  ExcelTemplateBenchmarks.QuickExcel_Async: MediumRun -> 1 outlier  was  removed (504.78 ms)
+  ExcelTemplateBenchmarks.MiniExcel_Sync: MediumRun   -> 3 outliers were removed (610.18 ms..618.17 ms)
+
+// * Legends *
+  Rows        : Value of the 'Rows' parameter
+  Mean        : Arithmetic mean of all measurements
+  Error       : Half of 99.9% confidence interval
+  StdDev      : Standard deviation of all measurements
+  Ratio       : Mean of the ratio distribution ([Current]/[Baseline])
+  RatioSD     : Standard deviation of the ratio distribution ([Current]/[Baseline])
+  Gen0        : GC Generation 0 collects per 1000 operations
+  Gen1        : GC Generation 1 collects per 1000 operations
+  Gen2        : GC Generation 2 collects per 1000 operations
+  Allocated   : Allocated memory per single operation (managed only, inclusive, 1KB = 1024B)
+  Alloc Ratio : Allocated memory ratio distribution ([Current]/[Baseline])
+  1 ms        : 1 Millisecond (0.001 sec)
+
+// * Diagnostic Output - MemoryDiagnoser *
+
+
+// ***** BenchmarkRunner: End *****
+Run time: 00:01:45 (105.53 sec), executed benchmarks: 3
+
+Global total time: 00:01:57 (117.83 sec), executed benchmarks: 3
+// * Artifacts cleanup *
+Artifacts cleanup is finished

@@ -18,11 +18,14 @@ internal static class TemplateEngine
     private static readonly Regex PlaceholderRx = new(@"\{\{\s*([^{}]+?)\s*\}\}", RegexOptions.Compiled);
     private static readonly XNamespace Rns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-    public static void Render(Stream templateStream, Stream outputStream, object value, TemplateOptions options)
+    public static void Render(Stream templateStream, Stream outputStream, object value, TemplateOptions options) =>
+        RenderAsync(templateStream, outputStream, value, options, CancellationToken.None).GetAwaiter().GetResult();
+
+    public static async Task RenderAsync(Stream templateStream, Stream outputStream, object value, TemplateOptions options, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        using var pkg = XlsxPackageReader.Open(templateStream);
+        await using var pkg = await XlsxPackageReader.OpenAsync(templateStream, ct).ConfigureAwait(false);
         var sheetInfo = pkg.ResolveSheet(options.SheetName);
         string sheetPart = sheetInfo.PartPath;
         string[] sst = pkg.SharedStrings;
@@ -30,7 +33,8 @@ internal static class TemplateEngine
         var sheetEntry = pkg.Archive.GetEntry(sheetPart)
             ?? throw new InvalidDataException($"Template worksheet part '{sheetPart}' is missing.");
         XDocument doc;
-        using (var es = sheetEntry.Open()) doc = XDocument.Load(es);
+        await using (var es = await sheetEntry.OpenAsync(ct).ConfigureAwait(false))
+            doc = await XDocument.LoadAsync(es, LoadOptions.None, ct).ConfigureAwait(false);
 
         var ns = doc.Root!.Name.Namespace;
         var sheetData = doc.Root.Element(ns + "sheetData");
@@ -40,76 +44,104 @@ internal static class TemplateEngine
             doc.Root.Add(sheetData);
         }
 
-        // ---- analyse ----
+        // ---- analyse & render ----
         var templateRows = sheetData.Elements(ns + "row").ToList();
-        sheetData.RemoveNodes();
+        sheetData.RemoveNodes(); // the template doc now holds metadata only; generated rows are streamed
 
         var media = new MediaCollector(NextMediaIndex(pkg.Archive));
         var anchors = new List<DrawingAnchor>();
-        int curRow = 1;
-        int maxCol = 0;
-        int i = 0;
-        while (i < templateRows.Count)
+
+        // Each template row is compiled once (cells, placeholders and attributes), then emitted
+        // straight to the XmlWriter for every generated row. No XElement is cloned per item and
+        // the regex is never re-run per row.
+        var analyzed = new CompiledRow[templateRows.Count];
+        int maxExpressions = 0;
+        for (int r = 0; r < templateRows.Count; r++)
         {
-            var info = AnalyzeRow(templateRows[i], ns, sst, value);
-            if (info.CollectionName is null)
-            {
-                RenderRow(info.Row, ns, sst, info, item: null, collectionName: null, root: value,
-                          options, media, anchors, curRow);
-                sheetData.Add(info.Row);
-                maxCol = Math.Max(maxCol, info.MaxColumn);
-                curRow++;
-                i++;
-                continue;
-            }
-
-            // consecutive rows bound to the same collection form one expansion block
-            int j = i;
-            while (j < templateRows.Count)
-            {
-                var next = AnalyzeRow(templateRows[j], ns, sst, value);
-                if (next.CollectionName is null ||
-                    !string.Equals(next.CollectionName, info.CollectionName, StringComparison.OrdinalIgnoreCase))
-                    break;
-                j++;
-            }
-
-            // re-analyse (cached by re-running; cheap for template sizes)
-            if (info.CollectionItems is { Count: > 0 })
-            {
-                for (int k = i; k < j; )
-                {
-                    var bi = AnalyzeRow(templateRows[k], ns, sst, value);
-                    foreach (var item in info.CollectionItems)
-                    {
-                        var clone = new XElement(bi.Row);
-                        RenderRow(clone, ns, sst, bi, item, info.CollectionName, value, options, media, anchors, curRow);
-                        sheetData.Add(clone);
-                        maxCol = Math.Max(maxCol, bi.MaxColumn);
-                        curRow++;
-                    }
-                    k++;
-                }
-            }
-            // collection empty => the block's rows are dropped entirely
-            i = j;
+            analyzed[r] = AnalyzeRow(templateRows[r], ns, sst, value);
+            maxExpressions = Math.Max(maxExpressions, analyzed[r].ExpressionCount);
         }
+        var resolved = new object?[maxExpressions]; // reused for all generated rows
 
-        int lastRow = curRow - 1;
-        UpdateDimension(doc, ns, lastRow, maxCol);
+        // Generated rows go straight to a UTF-8 buffer instead of being retained in a giant
+        // XDocument. The synthetic sheetData root puts the worksheet namespace in scope, so
+        // individual rows carry no redundant xmlns declaration.
+        using var sheetBody = new MemoryStream();
+        using (var bodyWriter = XmlWriter.Create(sheetBody, new XmlWriterSettings
+        {
+            OmitXmlDeclaration = true,
+            Indent = false,
+            CloseOutput = false,
+        }))
+        {
+            bodyWriter.WriteStartElement("sheetData", ns.NamespaceName);
+            int curRow = 1;
+            int maxCol = 0;
+            int i = 0;
+            while (i < templateRows.Count)
+            {
+                var info = analyzed[i];
+                if (info.CollectionName is null)
+                {
+                    RenderRow(bodyWriter, info, curRow, item: null, collectionName: null, root: value,
+                              options, media, anchors, resolved);
+                    maxCol = Math.Max(maxCol, info.MaxColumn);
+                    curRow++;
+                    i++;
+                    continue;
+                }
+
+                // consecutive rows bound to the same collection form one expansion block
+                int j = i;
+                while (j < templateRows.Count)
+                {
+                    var next = analyzed[j];
+                    if (next.CollectionName is null ||
+                        !string.Equals(next.CollectionName, info.CollectionName, StringComparison.OrdinalIgnoreCase))
+                        break;
+                    j++;
+                }
+
+                if (info.CollectionItems is { Count: > 0 })
+                {
+                    for (int k = i; k < j; k++)
+                    {
+                        var bi = analyzed[k];
+                        foreach (var item in info.CollectionItems)
+                        {
+                            RenderRow(bodyWriter, bi, curRow, item, info.CollectionName, value,
+                                      options, media, anchors, resolved);
+                            maxCol = Math.Max(maxCol, bi.MaxColumn);
+                            curRow++;
+                        }
+                    }
+                }
+                // collection empty => the block's rows are dropped entirely
+                i = j;
+            }
+
+            bodyWriter.WriteEndElement();
+            UpdateDimension(doc, ns, curRow - 1, maxCol);
+        }
+        sheetBody.Position = 0;
 
         // ---- package assembly ----
         string sheetRelsPart = RelsPath(sheetPart);
         string? existingSheetRels = pkg.Archive.GetEntry(sheetRelsPart) is { } sre
-            ? Encoding.UTF8.GetString(ReadEntry(sre))
+            ? Encoding.UTF8.GetString(await ReadEntryAsync(sre, ct).ConfigureAwait(false))
             : null;
+        existingSheetRels = existingSheetRels?.Trim().Trim('\uFEFF').Trim();
+        bool hasEmptySheetRels = string.IsNullOrWhiteSpace(existingSheetRels);
+        existingSheetRels = hasEmptySheetRels ? null : existingSheetRels;
         string? existingDrawingPart = FindDrawingTarget(existingSheetRels, sheetPart);
 
         var overrides = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        if (hasEmptySheetRels)
+            overrides[sheetRelsPart] = Encoding.UTF8.GetBytes(EmptyRelationships());
         var additions = new List<(string Name, byte[] Data)>();
-        string contentTypes = Encoding.UTF8.GetString(ReadEntry(
+        string contentTypes = Encoding.UTF8.GetString(await ReadEntryAsync(
             pkg.Archive.GetEntry("[Content_Types].xml")
-            ?? throw new InvalidDataException("Template has no [Content_Types].xml.")));
+            ?? throw new InvalidDataException("Template has no [Content_Types].xml."), ct).ConfigureAwait(false));
 
         if (anchors.Count > 0)
         {
@@ -121,10 +153,12 @@ internal static class TemplateEngine
             {
                 // Case A: merge our anchors into the template's drawing so logos survive.
                 var drawingRelsEntry = pkg.Archive.GetEntry(RelsPath(existingDrawingPart));
-                int ridOffset = MaxRid(drawingRelsEntry is not null ? Encoding.UTF8.GetString(ReadEntry(drawingRelsEntry)) : "");
-                var mergedDrawing = MergeDrawings(Encoding.UTF8.GetString(ReadEntry(edp)), ourDrawingXml, ridOffset);
+                string existingDrawingRels = drawingRelsEntry is not null
+                    ? Encoding.UTF8.GetString(await ReadEntryAsync(drawingRelsEntry, ct).ConfigureAwait(false)) : "";
+                int ridOffset = MaxRid(existingDrawingRels);
+                var mergedDrawing = MergeDrawings(Encoding.UTF8.GetString(await ReadEntryAsync(edp, ct).ConfigureAwait(false)), ourDrawingXml, ridOffset);
                 string mergedRels = MergeRelationships(
-                    drawingRelsEntry is not null ? Encoding.UTF8.GetString(ReadEntry(drawingRelsEntry)) : EmptyRelationships(),
+                    drawingRelsEntry is not null ? existingDrawingRels : EmptyRelationships(),
                     ourDrawingRels, ridOffset);
                 overrides[existingDrawingPart] = Encoding.UTF8.GetBytes(mergedDrawing);
                 overrides[RelsPath(existingDrawingPart)] = Encoding.UTF8.GetBytes(mergedRels);
@@ -161,176 +195,262 @@ internal static class TemplateEngine
             }
         }
 
-        // serialize the modified sheet last, after <drawing> insertion etc.
-        overrides[sheetPart] = GetXmlBytes(doc);
+        // Serialize the (small) metadata-only sheet once; generated rows are spliced in from
+        // sheetBody while the package is written, so nothing proportional to row count is retained.
+        (string sheetPrefix, string sheetSuffix) = SplitAtEmptySheetData(GetXmlString(doc));
+        byte[] prefixBytes = Encoding.UTF8.GetBytes(sheetPrefix);
+        byte[] suffixBytes = Encoding.UTF8.GetBytes(sheetSuffix);
 
-        using var outZip = new ZipArchive(outputStream, ZipArchiveMode.Create, leaveOpen: true);
+        await using var outZip = await ZipArchive.CreateAsync(outputStream, ZipArchiveMode.Create, leaveOpen: true, entryNameEncoding: null, ct).ConfigureAwait(false);
 
         foreach (var e in pkg.Archive.Entries)
         {
             if (e.FullName == "[Content_Types].xml")
             {
-                WriteEntry(outZip, e.FullName, Encoding.UTF8.GetBytes(contentTypes));
+                await WriteEntryAsync(outZip, e.FullName, Encoding.UTF8.GetBytes(contentTypes), ct: ct).ConfigureAwait(false);
+                continue;
+            }
+            if (e.FullName == sheetPart)
+            {
+                var entry = outZip.CreateEntry(e.FullName, CompressionLevel.Optimal);
+                await using var sheetDst = await entry.OpenAsync(ct).ConfigureAwait(false);
+                await sheetDst.WriteAsync(prefixBytes, ct).ConfigureAwait(false);
+                sheetBody.Position = 0;
+                await sheetBody.CopyToAsync(sheetDst, ct).ConfigureAwait(false);
+                await sheetDst.WriteAsync(suffixBytes, ct).ConfigureAwait(false);
                 continue;
             }
             if (overrides.TryGetValue(e.FullName, out var replaced))
             {
-                WriteEntry(outZip, e.FullName, replaced);
+                await WriteEntryAsync(outZip, e.FullName, replaced, ct: ct).ConfigureAwait(false);
                 continue;
             }
-            using var src = e.Open();
+            await using var src = await e.OpenAsync(ct).ConfigureAwait(false);
             var copy = outZip.CreateEntry(e.FullName, CompressionLevel.Optimal);
-            using var dst = copy.Open();
-            src.CopyTo(dst);
+            await using var dst = await copy.OpenAsync(ct).ConfigureAwait(false);
+            await src.CopyToAsync(dst, ct).ConfigureAwait(false);
         }
 
         foreach (var (name, data) in additions)
-            WriteEntry(outZip, name, data, name.StartsWith("xl/media/", StringComparison.OrdinalIgnoreCase)
-                ? CompressionLevel.NoCompression : CompressionLevel.Optimal);
+            await WriteEntryAsync(outZip, name, data,
+                name.StartsWith("xl/media/", StringComparison.OrdinalIgnoreCase)
+                    ? CompressionLevel.NoCompression : CompressionLevel.Optimal, ct).ConfigureAwait(false);
     }
 
     // ------------------------------------------------------------------ row analysis
 
-    private sealed class RowInfo
+    private enum CellKind : byte { Static, Whole, Mixed }
+
+    private readonly record struct Attr(string Name, string Value);
+
+    /// <summary>A template cell compiled once: no XElement is created per generated row.</summary>
+    private sealed class CompiledCell
     {
-        public required XElement Row;
+        public required int Column;
+        public CellKind Kind;
+        public XElement? Original;                 // Static cells only: written via WriteTo
+        public Attr[] Attrs = [];                  // placeholder cells: attributes except r/t
+        public string[] Expressions = [];
+        public bool[] ImageFlags = [];
+        public string[] Literals = [];             // Expressions.Length + 1 literal chunks
+        public int ExprOffset;                     // slot in the per-row resolved-values buffer
+    }
+
+    private sealed class CompiledRow
+    {
+        public Attr[] RowAttrs = [];
+        public double? ExistingHeight;
+        public CompiledCell[] Cells = [];
         public int MaxColumn;
+        public int ExpressionCount;
         public string? CollectionName;
         public List<object?>? CollectionItems;
     }
 
-    private static RowInfo AnalyzeRow(XElement row, XNamespace ns, string[] sst, object root)
+    private static Attr[] CompileAttrs(XElement element, bool skipT)
     {
-        var info = new RowInfo { Row = row };
+        var attrs = new List<Attr>(element.Attributes().Count());
+        foreach (var a in element.Attributes())
+        {
+            if (a.IsNamespaceDeclaration) continue;
+            if (a.Name.Namespace == XNamespace.None &&
+                (a.Name.LocalName == "r" || (skipT && a.Name.LocalName == "t"))) continue;
+            attrs.Add(new Attr(a.Name.LocalName, a.Value));
+        }
+        return attrs.ToArray();
+    }
+
+    private static CompiledRow AnalyzeRow(XElement row, XNamespace ns, string[] sst, object root)
+    {
+        var info = new CompiledRow
+        {
+            RowAttrs = CompileAttrs(row, skipT: false), // keeps ht/customHeight for image-free rows
+            ExistingHeight = TryGetDouble(row.Attribute("ht")),
+        };
+
+        var cells = new List<CompiledCell>();
+        int fallbackCol = 0;
+        int exprCount = 0;
         foreach (var c in row.Elements(ns + "c"))
         {
             int col = ColumnOf(c);
+            if (c.Attribute("r") is null) col = fallbackCol;
+            fallbackCol = col + 1;
             info.MaxColumn = Math.Max(info.MaxColumn, col);
 
-            string? text = GetDisplayText(c, ns, sst);
-            if (text is null || !text.Contains("{{")) continue;
+            var cell = new CompiledCell { Column = col, Kind = CellKind.Static, Original = c };
 
-            foreach (Match m in PlaceholderRx.Matches(text))
+            string? text = GetDisplayText(c, ns, sst);
+            if (text is not null && text.Contains("{{"))
             {
-                string expr = m.Groups[1].Value;
-                if (expr.StartsWith('@')) continue; // image placeholder: no expansion
-                int dot = expr.IndexOf('.');
-                if (dot <= 0) continue;
-                string head = expr[..dot];
-                if (ValueResolver.TryGetMember(root, head, out object? coll) && ValueResolver.IsEnumerableValue(coll))
+                var matches = PlaceholderRx.Matches(text);
+                if (matches.Count > 0)
                 {
-                    if (info.CollectionName is not null &&
-                        !string.Equals(info.CollectionName, head, StringComparison.OrdinalIgnoreCase))
-                        throw new QuickExcelTemplateException(
-                            $"Row {row.Attribute("r")?.Value}: multiple collections in one template row are not supported " +
-                            $"('{info.CollectionName}' and '{head}').");
-                    info.CollectionName = head;
-                    info.CollectionItems = ValueResolver.Materialize(coll!);
+                    cell.Kind = matches.Count == 1 && matches[0].Index == 0 && matches[0].Length == text.Length
+                        ? CellKind.Whole : CellKind.Mixed;
+                    cell.Original = null;
+                    cell.Attrs = CompileAttrs(c, skipT: true);
+                    cell.ExprOffset = exprCount;
+                    exprCount += matches.Count;
+
+                    var expressions = new string[matches.Count];
+                    var imageFlags = new bool[matches.Count];
+                    var literals = new string[matches.Count + 1];
+                    int pos = 0;
+                    for (int mi = 0; mi < matches.Count; mi++)
+                    {
+                        literals[mi] = text[pos..matches[mi].Index];
+                        pos = matches[mi].Index + matches[mi].Length;
+                        string expr = matches[mi].Groups[1].Value;
+                        if (expr.StartsWith('@')) { expr = expr[1..]; imageFlags[mi] = true; }
+                        expressions[mi] = expr;
+
+                        if (imageFlags[mi]) continue; // image placeholder: no collection expansion
+                        int dot = expr.IndexOf('.');
+                        if (dot <= 0) continue;
+                        string head = expr[..dot];
+                        if (ValueResolver.TryGetMember(root, head, out object? coll) && ValueResolver.IsEnumerableValue(coll))
+                        {
+                            if (info.CollectionName is not null &&
+                                !string.Equals(info.CollectionName, head, StringComparison.OrdinalIgnoreCase))
+                                throw new QuickExcelTemplateException(
+                                    $"Row {row.Attribute("r")?.Value}: multiple collections in one template row are not supported " +
+                                    $"('{info.CollectionName}' and '{head}').");
+                            info.CollectionName = head;
+                            info.CollectionItems = ValueResolver.Materialize(coll!);
+                        }
+                    }
+                    literals[matches.Count] = text[pos..];
+                    cell.Expressions = expressions;
+                    cell.ImageFlags = imageFlags;
+                    cell.Literals = literals;
                 }
             }
+            cells.Add(cell);
         }
+        info.Cells = cells.ToArray();
+        info.ExpressionCount = exprCount;
         return info;
     }
 
     // ------------------------------------------------------------------ row rendering
 
-    private static void RenderRow(XElement row, XNamespace ns, string[] sst, RowInfo info,
+    /// <summary>
+    /// Renders a compiled row straight into the worksheet's XmlWriter. Expressions are resolved
+    /// once into <paramref name="resolved"/> (sized once for the whole template) so image row-height
+    /// detection does not repeat the reflection work done while writing cells.
+    /// </summary>
+    private static void RenderRow(XmlWriter writer, CompiledRow row, int rowNum,
         object? item, string? collectionName, object root, TemplateOptions options,
-        MediaCollector media, List<DrawingAnchor> anchors, int rowNum)
+        MediaCollector media, List<DrawingAnchor> anchors, object?[] resolved)
     {
-        row.SetAttributeValue("r", rowNum);
-        int anchorsBefore = anchors.Count;
-        int fallbackCol = 0;
+        string rowNumText = rowNum.ToString(CultureInfo.InvariantCulture);
 
-        foreach (var c in row.Elements(ns + "c").ToList())
+        // Resolve every expression up front (no side effects) so row attributes can be written
+        // before the cell elements — XmlWriter requires attributes to come first. Only image
+        // placeholders can anchor pictures: a whole cell accepts any image-like value, but a
+        // mixed cell only anchors values marked with '@' (matching the pre-refactor behaviour).
+        int maxPx = 0;
+        foreach (var cell in row.Cells)
         {
-            int col = c.Attribute("r") is { } rAttr ? CellReference.ParseColumn(rAttr.Value) : fallbackCol;
-            fallbackCol = col + 1;
-            c.SetAttributeValue("r", XmlUtility.ColumnLetter(col) + rowNum);
-
-            string? text = GetDisplayText(c, ns, sst);
-            if (text is null || !text.Contains("{{")) continue;
-
-            var matches = PlaceholderRx.Matches(text);
-            if (matches.Count == 0) continue;
-
-            bool whole = matches.Count == 1 && matches[0].Index == 0 && matches[0].Length == text.Length;
-
-            // whole-cell single expression: preserve value type where we can
-            if (whole)
+            for (int s = 0; s < cell.Expressions.Length; s++)
             {
-                string expr = matches[0].Groups[1].Value;
-                bool imageExpr = expr.StartsWith('@');
-                if (imageExpr) expr = expr[1..];
+                TryResolveExpr(cell.Expressions[s], item, collectionName, root, out object? v);
+                resolved[cell.ExprOffset + s] = v;
+                if ((cell.Kind == CellKind.Whole || cell.ImageFlags[s]) &&
+                    TryGetImageSize(v, out _, out _, out int h))
+                    maxPx = Math.Max(maxPx, h);
+            }
+        }
 
-                if (TryResolveExpr(expr, item, collectionName, root, out object? v))
-                {
-                    if (TryWriteImageCell(c, ns, v, col, rowNum, media, anchors, out _))
-                        continue; // image anchored, cell already emptied
-                    if (imageExpr)
-                    {
-                        SetEmpty(c, ns); // @expr but value is not image-like
-                        continue;
-                    }
-                    WriteTyped(c, ns, v, options);
-                }
-                else
-                {
-                    SetEmpty(c, ns); // unresolvable
-                }
+        writer.WriteStartElement("row");
+        writer.WriteAttributeString("r", rowNumText);
+        foreach (var a in row.RowAttrs)
+        {
+            // An image overrides the template's fixed height; otherwise keep it as-is.
+            if (maxPx > 0 && a.Name is "ht" or "customHeight") continue;
+            writer.WriteAttributeString(a.Name, a.Value);
+        }
+        if (maxPx > 0)
+        {
+            double neededPx = maxPx * 0.75; // pt = px * 72/96
+            double ht = Math.Max(row.ExistingHeight ?? 0, neededPx);
+            writer.WriteAttributeString("ht", ht.ToString("0.###", CultureInfo.InvariantCulture));
+            writer.WriteAttributeString("customHeight", "1");
+        }
+
+        bool imageAnchored = false;
+        foreach (var cell in row.Cells)
+        {
+            string cellRef = XmlUtility.ColumnLetter(cell.Column) + rowNumText;
+            if (cell.Kind == CellKind.Static)
+            {
+                var original = cell.Original!;
+                string? oldR = (string?)original.Attribute("r");
+                original.SetAttributeValue("r", cellRef);
+                original.WriteTo(writer);
+                original.SetAttributeValue("r", oldR);
                 continue;
             }
 
-            // mixed literal/expression text: concatenate
-            var sb = new StringBuilder();
-            int pos = 0;
-            bool imageOnly = true;
-            foreach (Match m in matches)
+            writer.WriteStartElement("c");
+            writer.WriteAttributeString("r", cellRef);
+            foreach (var a in cell.Attrs) writer.WriteAttributeString(a.Name, a.Value);
+
+            if (cell.Kind == CellKind.Whole)
             {
-                sb.Append(text, pos, m.Index - pos);
-                pos = m.Index + m.Length;
-                string expr = m.Groups[1].Value;
-                if (expr.StartsWith('@'))
+                string expr = cell.Expressions[0];
+                bool imageExpr = cell.ImageFlags[0];
+                object? v = resolved[cell.ExprOffset];
+                if (TryWriteImage(v, cell.Column, rowNum, media, anchors))
+                    imageAnchored = true;
+                else if (!imageExpr && v is not null)
+                    WriteTyped(writer, v, options);
+            }
+            else // mixed literal/expression text
+            {
+                var sb = new StringBuilder();
+                bool imageOnly = true;
+                for (int s = 0; s < cell.Expressions.Length; s++)
                 {
-                    if (TryResolveExpr(expr[1..], item, collectionName, root, out object? imgVal) &&
-                        TryWriteImageCell(c, ns, imgVal, col, rowNum, media, anchors, out _))
+                    sb.Append(cell.Literals[s]);
+                    object? v = resolved[cell.ExprOffset + s];
+                    if (cell.ImageFlags[s])
                     {
-                        continue; // image anchored; contributes no text
+                        if (v is not null && TryWriteImage(v, cell.Column, rowNum, media, anchors))
+                            imageAnchored = true;
+                        continue;
                     }
-                    continue;
+                    imageOnly = false;
+                    if (v is not null) sb.Append(Formatted(v, options));
                 }
-                imageOnly = false;
-                if (TryResolveExpr(expr, item, collectionName, root, out object? v))
-                    sb.Append(v switch
-                    {
-                        DateTime dtv when !string.Equals(options.DateTimeFormat, "serial", StringComparison.OrdinalIgnoreCase)
-                            => dtv.ToString(options.DateTimeFormat, CultureInfo.InvariantCulture),
-                        DateOnly dov => dov.ToString(options.DateOnlyFormat, CultureInfo.InvariantCulture),
-                        _ => ValueResolver.ToDisplay(v)
-                    });
+                sb.Append(cell.Literals[^1]);
+                if (!(imageOnly && imageAnchored && sb.Length == 0))
+                    WriteInlineString(writer, sb.ToString());
             }
-            sb.Append(text, pos, text.Length - pos);
-
-            if (imageOnly && anchors.Count > anchorsBefore)
-            {
-                // cell ended up purely as an image host
-                if (sb.Length == 0) { SetEmpty(c, ns); continue; }
-            }
-            WriteInlineString(c, ns, sb.ToString());
+            writer.WriteEndElement(); // c
         }
-
-        // auto row height for images on this row
-        if (anchors.Count > anchorsBefore)
-        {
-            int maxPx = 0;
-            for (int a = anchorsBefore; a < anchors.Count; a++)
-                maxPx = Math.Max(maxPx, anchors[a].HeightPx);
-            double neededPx = maxPx * 0.75; // pt = px * 72/96
-            double? existing = TryGetDouble(row.Attribute("ht"));
-            double ht = Math.Max(existing ?? 0, neededPx);
-            row.SetAttributeValue("ht", ht.ToString("0.###", CultureInfo.InvariantCulture));
-            row.SetAttributeValue("customHeight", "1");
-        }
+        writer.WriteEndElement(); // row
     }
 
     private static bool TryResolveExpr(string expr, object? item, string? collectionName, object root, out object? value)
@@ -345,100 +465,91 @@ internal static class TemplateEngine
         return ValueResolver.TryResolve(root, expr, out value);
     }
 
-    /// <summary>Writes an anchor when <paramref name="value"/> is image-like; leaves an empty styled cell.</summary>
-    private static bool TryWriteImageCell(XElement c, XNamespace ns, object? value, int col, int rowNum,
-        MediaCollector media, List<DrawingAnchor> anchors, out int heightPx)
+    /// <summary>Pure image-shape probe used by the row-height pre-pass (no media/anchor side effects).</summary>
+    private static bool TryGetImageSize(object? value, out ExcelImage img, out int width, out int height)
     {
-        heightPx = 0;
-        ExcelImage img;
-        int w, h;
+        img = null!;
+        width = height = 0;
         switch (value)
         {
             case ImagePlaceholder ph:
-                img = ph.Image; w = ph.EffectiveWidth; h = ph.EffectiveHeight;
+                img = ph.Image; width = ph.EffectiveWidth; height = ph.EffectiveHeight;
                 break;
             case ExcelImage ei:
-                img = ei; w = ei.PixelWidth > 0 ? ei.PixelWidth : 100; h = ei.PixelHeight > 0 ? ei.PixelHeight : 100;
+                img = ei; width = ei.PixelWidth > 0 ? ei.PixelWidth : 100; height = ei.PixelHeight > 0 ? ei.PixelHeight : 100;
                 break;
             case byte[] bytes when bytes.Length > 0:
                 img = new ExcelImage(bytes);
-                w = img.PixelWidth > 0 ? img.PixelWidth : 100;
-                h = img.PixelHeight > 0 ? img.PixelHeight : 100;
+                width = img.PixelWidth > 0 ? img.PixelWidth : 100;
+                height = img.PixelHeight > 0 ? img.PixelHeight : 100;
                 break;
             default:
                 return false;
         }
+        return true;
+    }
 
+    /// <summary>Writes an anchor when <paramref name="value"/> is image-like; leaves the cell empty.</summary>
+    private static bool TryWriteImage(object? value, int col, int rowNum,
+        MediaCollector media, List<DrawingAnchor> anchors)
+    {
+        if (!TryGetImageSize(value, out var img, out int w, out int h)) return false;
         var mp = media.Add(img);
         anchors.Add(new DrawingAnchor(rowNum - 1, col, mp, w, h));
-        SetEmpty(c, ns);
-        heightPx = h;
         return true;
     }
 
     // ------------------------------------------------------------------ cell writers
 
-    private static void WriteTyped(XElement c, XNamespace ns, object? value, TemplateOptions options)
+    private static string Formatted(object? value, TemplateOptions options) => value switch
+    {
+        DateTime dtv when !string.Equals(options.DateTimeFormat, "serial", StringComparison.OrdinalIgnoreCase)
+            => dtv.ToString(options.DateTimeFormat, CultureInfo.InvariantCulture),
+        DateOnly dov => dov.ToString(options.DateOnlyFormat, CultureInfo.InvariantCulture),
+        _ => ValueResolver.ToDisplay(value)
+    };
+
+    private static void WriteTyped(XmlWriter writer, object? value, TemplateOptions options)
     {
         switch (value)
         {
             case null:
-                SetEmpty(c, ns);
-                break;
+                break; // empty cell
             case bool b:
-                c.RemoveNodes();
-                c.SetAttributeValue("t", "b");
-                c.Add(new XElement(ns + "v", b ? "1" : "0"));
+                writer.WriteAttributeString("t", "b");
+                writer.WriteElementString("v", b ? "1" : "0");
                 break;
             case sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal:
-                c.RemoveNodes();
-                c.Attribute("t")?.Remove();
-                c.Add(new XElement(ns + "v",
-                    ((IFormattable)value).ToString(null, CultureInfo.InvariantCulture)));
+                writer.WriteElementString("v", ((IFormattable)value).ToString(null, CultureInfo.InvariantCulture));
                 break;
             case DateTime dt:
                 if (string.Equals(options.DateTimeFormat, "serial", StringComparison.OrdinalIgnoreCase))
-                {
-                    c.RemoveNodes();
-                    c.Attribute("t")?.Remove();
-                    c.Add(new XElement(ns + "v", dt.ToOADate().ToString("0.#########", CultureInfo.InvariantCulture)));
-                }
+                    writer.WriteElementString("v", dt.ToOADate().ToString("0.#########", CultureInfo.InvariantCulture));
                 else
-                    WriteInlineString(c, ns, dt.ToString(options.DateTimeFormat, CultureInfo.InvariantCulture));
+                    WriteInlineString(writer, dt.ToString(options.DateTimeFormat, CultureInfo.InvariantCulture));
                 break;
             case DateOnly dod:
                 if (string.Equals(options.DateOnlyFormat, "serial", StringComparison.OrdinalIgnoreCase))
-                {
-                    c.RemoveNodes();
-                    c.Attribute("t")?.Remove();
-                    c.Add(new XElement(ns + "v", (dod.DayNumber - 693595).ToString(CultureInfo.InvariantCulture)));
-                }
+                    writer.WriteElementString("v", (dod.DayNumber - 693595).ToString(CultureInfo.InvariantCulture));
                 else
-                    WriteInlineString(c, ns, dod.ToString(options.DateOnlyFormat, CultureInfo.InvariantCulture));
+                    WriteInlineString(writer, dod.ToString(options.DateOnlyFormat, CultureInfo.InvariantCulture));
                 break;
             default:
-                WriteInlineString(c, ns, ValueResolver.ToDisplay(value));
+                WriteInlineString(writer, ValueResolver.ToDisplay(value));
                 break;
         }
     }
 
-    private static void WriteInlineString(XElement c, XNamespace ns, string text)
+    private static void WriteInlineString(XmlWriter writer, string text)
     {
-        c.RemoveNodes();
-        if (text.Length == 0)
-        {
-            c.Attribute("t")?.Remove();
-            return;
-        }
-        c.SetAttributeValue("t", "inlineStr");
-        c.Add(new XElement(ns + "is",
-            new XElement(ns + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), text)));
-    }
-
-    private static void SetEmpty(XElement c, XNamespace ns)
-    {
-        c.RemoveNodes();
-        c.Attribute("t")?.Remove();
+        if (text.Length == 0) return;
+        writer.WriteAttributeString("t", "inlineStr");
+        writer.WriteStartElement("is");
+        writer.WriteStartElement("t");
+        writer.WriteAttributeString("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve");
+        writer.WriteString(text);
+        writer.WriteEndElement(); // t
+        writer.WriteEndElement(); // is
     }
 
     // ------------------------------------------------------------------ sheet helpers
@@ -646,22 +757,34 @@ internal static class TemplateEngine
         return max + 1;
     }
 
-    private static byte[] ReadEntry(ZipArchiveEntry e)
+    private static async Task<byte[]> ReadEntryAsync(ZipArchiveEntry e, CancellationToken ct)
     {
-        using var s = e.Open();
+        await using var s = await e.OpenAsync(ct).ConfigureAwait(false);
         using var ms = new MemoryStream();
-        s.CopyTo(ms);
+        await s.CopyToAsync(ms, ct).ConfigureAwait(false);
         return ms.ToArray();
     }
 
-    private static byte[] GetXmlBytes(XDocument doc) =>
-        Encoding.UTF8.GetBytes(doc.ToString(SaveOptions.DisableFormatting));
+    private static string GetXmlString(XDocument doc) => doc.ToString(SaveOptions.DisableFormatting);
 
-    private static void WriteEntry(ZipArchive zip, string name, byte[] data,
-        CompressionLevel level = CompressionLevel.Optimal)
+    /// <summary>Splits a metadata-only worksheet around its empty <c>&lt;sheetData/&gt;</c> element.</summary>
+    private static (string Prefix, string Suffix) SplitAtEmptySheetData(string xml)
+    {
+        // The element may carry a namespace prefix (e.g. MiniExcel emits <x:sheetData/>), so find
+        // the local name first and then the surrounding tags.
+        int at = xml.IndexOf("sheetData", StringComparison.Ordinal);
+        int start = at < 0 ? -1 : xml.LastIndexOf('<', at);
+        int gt = at < 0 ? -1 : xml.IndexOf('>', at);
+        if (start < 0 || gt < 0 || xml[gt - 1] != '/')
+            throw new InvalidDataException("Rendered worksheet has no empty <sheetData/> placeholder.");
+        return (xml[..start], xml[(gt + 1)..]);
+    }
+
+    private static async Task WriteEntryAsync(ZipArchive zip, string name, byte[] data,
+        CompressionLevel level = CompressionLevel.Optimal, CancellationToken ct = default)
     {
         var e = zip.CreateEntry(name, level);
-        using var s = e.Open();
-        s.Write(data);
+        await using var s = await e.OpenAsync(ct).ConfigureAwait(false);
+        await s.WriteAsync(data, ct).ConfigureAwait(false);
     }
 }

@@ -18,6 +18,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <!-- .NET 11 Runtime Async (V2): runtime-managed suspension/resumption instead of
+         compiler-generated state machines. The runtime libraries already use it. -->
+    <Features>$(Features);runtime-async=on</Features>
+  </PropertyGroup>
 
   <!-- NuGet 打包元数据里本仓独有的那三颗：版本号、README 挂哪一份册子、Tags 说什么。作者与许可内联在本文件上面那段。
        版本口径五族共用一份：跟 .NET 主版本走（.NET 10 → 10.x），同批发布时对齐主版本；10.0.0 起发稳定档
@@ -25,8 +30,9 @@
        每重打一次包必升一颗：同版本号不同内容的两颗包，消费方全局缓存里那颗会压住新打的 —— 还原照样绿，
        拿到的却是旧二进制（2026-10-10 在应用侧实测过这一格）。版本号改了就同步 CHANGELOG.md 那一节的标题。 -->
   <PropertyGroup>
-    <!-- 10.2.0：新增 ImportAll<T> 多 Sheet 导入与 GetSheetNames(Stream) 属新增（非破坏），按家规升次版本号。 -->
-    <Version>10.2.1</Version>
+    <!-- 10.2.2：模板渲染流式化（10 万行 ~987ms→~259ms）、.NET 11 Runtime Async、热路径降分配，
+         含 10.2.1 未上架的 OPC 修复；按家规升修订号。 -->
+    <Version>10.2.2</Version>
     <PackageReadmeFile>quickexcel-usage.md</PackageReadmeFile>
     <PackageTags>excel;xlsx;spreadsheet;import;export</PackageTags>
   </PropertyGroup>

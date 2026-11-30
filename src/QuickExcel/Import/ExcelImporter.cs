@@ -12,32 +12,41 @@ namespace QuickExcel.Import;
 /// </summary>
 internal static class ExcelImporter
 {
-    public static ImportResult<T> Import<T>(Stream stream, ImportOptions options)
-        => ImportInternal<T>(stream, options, validate: true);
+    public static ImportResult<T> Import<T>(Stream stream, ImportOptions options) =>
+        ImportAsync<T>(stream, options, CancellationToken.None).GetAwaiter().GetResult();
+
+    public static async Task<ImportResult<T>> ImportAsync<T>(Stream stream, ImportOptions options, CancellationToken ct = default) =>
+        await ImportInternalAsync<T>(stream, options, validate: true, ct: ct).ConfigureAwait(false);
 
     /// <summary>Lenient typed read used by Query&lt;T&gt;: no validation, conversion failures fall back to default.</summary>
-    public static ImportResult<T> ReadUnvalidated<T>(Stream stream, ImportOptions options)
-        => ImportInternal<T>(stream, options, validate: false);
+    public static ImportResult<T> ReadUnvalidated<T>(Stream stream, ImportOptions options) =>
+        ReadUnvalidatedAsync<T>(stream, options, CancellationToken.None).GetAwaiter().GetResult();
+
+    public static async Task<ImportResult<T>> ReadUnvalidatedAsync<T>(Stream stream, ImportOptions options, CancellationToken ct = default) =>
+        await ImportInternalAsync<T>(stream, options, validate: false, ct: ct).ConfigureAwait(false);
 
     /// <summary>
     /// Import where the column layout is taken from a template file: the template's header row
     /// (at <see cref="ImportOptions.HeaderRowIndex"/>) is mapped onto the target type, and the data
     /// sheet is read using that mapping instead of its own header text.
     /// </summary>
-    public static ImportResult<T> ImportByTemplate<T>(Stream data, Stream template, ImportOptions options)
+    public static ImportResult<T> ImportByTemplate<T>(Stream data, Stream template, ImportOptions options) =>
+        ImportByTemplateAsync<T>(data, template, options, CancellationToken.None).GetAwaiter().GetResult();
+
+    public static async Task<ImportResult<T>> ImportByTemplateAsync<T>(Stream data, Stream template, ImportOptions options, CancellationToken ct = default)
     {
-        var headers = ReadTemplateHeaders(template, options);
-        return ImportInternal<T>(data, options, validate: true, overrideHeaders: headers);
+        var headers = await ReadTemplateHeadersAsync(template, options, ct).ConfigureAwait(false);
+        return await ImportInternalAsync<T>(data, options, validate: true, ct: ct, overrideHeaders: headers).ConfigureAwait(false);
     }
 
-    private static Dictionary<int, string> ReadTemplateHeaders(Stream template, ImportOptions options)
+    private static async Task<Dictionary<int, string>> ReadTemplateHeadersAsync(Stream template, ImportOptions options, CancellationToken ct)
     {
-        using var pkg = XlsxPackageReader.Open(template);
-        using var ws = pkg.ReadSheet(options);
+        await using var pkg = await XlsxPackageReader.OpenAsync(template, ct).ConfigureAwait(false);
+        await using var ws = await pkg.ReadSheetAsync(options, ct).ConfigureAwait(false);
         int targetRow = options.HeaderRowIndex + 1;
-        if (!ws.Read())
+        if (!await ws.ReadAsync(ct).ConfigureAwait(false))
             throw new InvalidDataException("Template sheet is empty.");
-        while (ws.RowNumber < targetRow && ws.Read()) { }
+        while (ws.RowNumber < targetRow && await ws.ReadAsync(ct).ConfigureAwait(false)) { }
 
         var headers = new Dictionary<int, string>();
         foreach (var (col, val) in ws.Cells())
@@ -46,22 +55,22 @@ internal static class ExcelImporter
         return headers;
     }
 
-    private static ImportResult<T> ImportInternal<T>(Stream stream, ImportOptions options, bool validate,
-        Dictionary<int, string>? overrideHeaders = null)
+    private static async Task<ImportResult<T>> ImportInternalAsync<T>(Stream stream, ImportOptions options, bool validate,
+        CancellationToken ct = default, Dictionary<int, string>? overrideHeaders = null)
     {
         var result = new ImportResult<T>();
         var meta = TypeMetadataCache.For(typeof(T));
 
         try
         {
-            using var pkg = XlsxPackageReader.Open(stream);
-            using var ws = pkg.ReadSheet(options);
+            await using var pkg = await XlsxPackageReader.OpenAsync(stream, ct).ConfigureAwait(false);
+            await using var ws = await pkg.ReadSheetAsync(options, ct).ConfigureAwait(false);
 
             // 1. Header row (advance to HeaderRowIndex)
             int targetRow = options.HeaderRowIndex + 1;
-            if (!ws.Read())
+            if (!await ws.ReadAsync(ct).ConfigureAwait(false))
                 return result;
-            while (ws.RowNumber < targetRow && ws.Read()) { }
+            while (ws.RowNumber < targetRow && await ws.ReadAsync(ct).ConfigureAwait(false)) { }
 
             var headersByColumn = overrideHeaders ?? new Dictionary<int, string>();
             if (overrideHeaders is null)
@@ -113,13 +122,13 @@ internal static class ExcelImporter
             HashSet<int>? imageRows = null;
             if (meta.HasImageColumns)
             {
-                var map = pkg.ReadImagesFor(options);
+                var map = await pkg.ReadImagesForAsync(options, ct).ConfigureAwait(false);
                 // WPS fallback: =DISPIMG("ID",1) formulas backed by xl/cellimages.xml
-                var cellImgs = CellImageReader.Read(pkg.Archive);
+                var cellImgs = await CellImageReader.ReadAsync(pkg.Archive, ct).ConfigureAwait(false);
                 if (cellImgs is not null)
                 {
-                    var idMap = CellImageReader.ScanSheetFormulas(
-                        pkg.Archive, pkg.ResolveSheet(options.SheetName).PartPath);
+                    var idMap = await CellImageReader.ScanSheetFormulasAsync(
+                        pkg.Archive, pkg.ResolveSheet(options.SheetName).PartPath, ct).ConfigureAwait(false);
                     foreach (var (rc, id) in idMap)
                         if (cellImgs.TryGetValue(id, out var cimg) && !map.ContainsKey(rc))
                             map[rc] = cimg;
@@ -129,8 +138,9 @@ internal static class ExcelImporter
             }
             var validationResults = new List<ValidationResult>();
             int dataRows = 0;
-            while (ws.Read())
+            while (await ws.ReadAsync(ct).ConfigureAwait(false))
             {
+                ct.ThrowIfCancellationRequested();
                 if (options.MaxRows > 0 && dataRows >= options.MaxRows) break;
                 if (!ws.HasAny && imageRows?.Contains(ws.RowNumber - 1) != true) continue; // blank row: images float over cells, judge per row
                 dataRows++;
@@ -224,6 +234,7 @@ internal static class ExcelImporter
                 }
             }
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (QuickExcelImportException) { throw; }
         catch (Exception ex)
         {

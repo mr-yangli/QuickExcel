@@ -66,6 +66,38 @@ internal static class ValueConverter
             return true;
         }
 
+        // Numeric fast path: the SAX reader produces double for every numeric cell, so an
+        // int/decimal/long column would otherwise pay a double -> string -> Parse round trip
+        // on every cell. Handle it before materialising the display text.
+        if (raw is double num)
+        {
+            if (underlying == typeof(float)) { value = (float)num; return true; }
+            if (underlying == typeof(double)) { value = num; return true; }
+            // decimal uses the string path: parsing the round-trippable text preserves precision
+            // that a direct double -> decimal cast can lose.
+            // Integral targets must be whole numbers; fractional values keep the old path so
+            // they still produce a located conversion error instead of being silently truncated.
+            if (double.IsFinite(num) && num == Math.Truncate(num))
+            {
+                try
+                {
+                    if (underlying == typeof(int)) { value = checked((int)num); return true; }
+                    if (underlying == typeof(long)) { value = checked((long)num); return true; }
+                    if (underlying == typeof(short)) { value = checked((short)num); return true; }
+                    if (underlying == typeof(byte)) { value = checked((byte)num); return true; }
+                    if (underlying == typeof(sbyte)) { value = checked((sbyte)num); return true; }
+                    if (underlying == typeof(ushort)) { value = checked((ushort)num); return true; }
+                    if (underlying == typeof(uint)) { value = checked((uint)num); return true; }
+                    if (underlying == typeof(ulong)) { value = checked((ulong)num); return true; }
+                }
+                catch (OverflowException)
+                {
+                    error = $"cannot convert \"{Truncate(FormatNumber(num))}\" to {underlying.Name}";
+                    return false;
+                }
+            }
+        }
+
         string text = raw switch
         {
             double d => FormatNumber(d),

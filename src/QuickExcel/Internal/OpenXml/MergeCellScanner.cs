@@ -31,6 +31,40 @@ internal static class MergeCellScanner
         return ranges;
     }
 
+    public static async ValueTask<List<MergeRange>?> ScanAsync(ZipArchiveEntry entry, CancellationToken ct)
+    {
+        List<MergeRange> ranges;
+        await using (var stream = await entry.OpenAsync(ct).ConfigureAwait(false))
+            ranges = await ScanStreamAsync(stream, ct).ConfigureAwait(false);
+
+        if (ranges.Count == 0) return null;
+        ranges.Sort((a, b) => a.Row0 != b.Row0 ? a.Row0.CompareTo(b.Row0) : a.Col0.CompareTo(b.Col0));
+        return ranges;
+    }
+
+    private static async ValueTask<List<MergeRange>> ScanStreamAsync(Stream stream, CancellationToken ct)
+    {
+        var list = new List<MergeRange>();
+        byte[] buf = new byte[ChunkSize + Overlap];
+        int carry = 0;
+
+        while (true)
+        {
+            if (carry >= buf.Length) carry = 0;
+            int got = await stream.ReadAsync(buf.AsMemory(carry, buf.Length - carry), ct).ConfigureAwait(false);
+            bool eof = got == 0;
+            int total = carry + got;
+            int from = ProcessRegion(buf, total, final: eof, list);
+            if (eof) break;
+
+            if (from >= total) { carry = 0; continue; }
+            Array.Copy(buf, from, buf, 0, total - from);
+            carry = total - from;
+            if (list.Count > MaxRanges) break;
+        }
+        return list;
+    }
+
     private static List<MergeRange> ScanStream(Stream stream)
     {
         var list = new List<MergeRange>();

@@ -13,7 +13,10 @@ internal sealed class SheetImageReader
     private readonly ZipArchive _zip;
     public SheetImageReader(ZipArchive zip) => _zip = zip;
 
-    public Dictionary<(int row, int col), ExcelImage> ReadAnchored(string sheetPartPath)
+    public Dictionary<(int row, int col), ExcelImage> ReadAnchored(string sheetPartPath) =>
+        ReadAnchoredAsync(sheetPartPath, CancellationToken.None).GetAwaiter().GetResult();
+
+    public async Task<Dictionary<(int row, int col), ExcelImage>> ReadAnchoredAsync(string sheetPartPath, CancellationToken ct)
     {
         var result = new Dictionary<(int, int), ExcelImage>();
 
@@ -23,9 +26,10 @@ internal sealed class SheetImageReader
         if (drawingRels is null) return result;
 
         string? drawingTarget = null;
-        using (var xml = XmlReader.Create(drawingRels.Open(), XlsxPackageReader.Settings))
+        await using (var stream = await drawingRels.OpenAsync(ct).ConfigureAwait(false))
+        using (var xml = XmlReader.Create(stream, XlsxPackageReader.Settings))
         {
-            while (xml.Read())
+            while (await xml.ReadAsync().ConfigureAwait(false))
                 if (xml.NodeType == XmlNodeType.Element && xml.LocalName == "Relationship" &&
                     (xml.GetAttribute("Type") ?? "").EndsWith("/drawing"))
                 {
@@ -43,8 +47,9 @@ internal sealed class SheetImageReader
         var drels = _zip.GetEntry(drawingRelsPath);
         if (drels is not null)
         {
-            using var xml = XmlReader.Create(drels.Open(), XlsxPackageReader.Settings);
-            while (xml.Read())
+            await using var drelsStream = await drels.OpenAsync(ct).ConfigureAwait(false);
+            using var xml = XmlReader.Create(drelsStream, XlsxPackageReader.Settings);
+            while (await xml.ReadAsync().ConfigureAwait(false))
                 if (xml.NodeType == XmlNodeType.Element && xml.LocalName == "Relationship")
                 {
                     string id = xml.GetAttribute("Id") ?? "";
@@ -54,13 +59,14 @@ internal sealed class SheetImageReader
         }
 
         // 3. drawing anchors: from(col,row) + blip r:embed
-        using (var xml = XmlReader.Create(drawingEntry.Open(), XlsxPackageReader.Settings))
+        await using (var stream = await drawingEntry.OpenAsync(ct).ConfigureAwait(false))
+        using (var xml = XmlReader.Create(stream, XlsxPackageReader.Settings))
         {
             int anchorRow = -1, anchorCol = -1;
             string? embedRid = null;
             bool inFrom = false;
 
-            while (xml.Read())
+            while (await xml.ReadAsync().ConfigureAwait(false))
             {
                 if (xml.NodeType == XmlNodeType.Element)
                 {
@@ -70,10 +76,10 @@ internal sealed class SheetImageReader
                             inFrom = true; anchorRow = -1; anchorCol = -1;
                             break;
                         case "col" when inFrom:
-                            anchorCol = ParseInt(xml.ReadElementContentAsString());
+                            anchorCol = ParseInt(await xml.ReadElementContentAsStringAsync().ConfigureAwait(false));
                             continue; // already advanced
                         case "row" when inFrom:
-                            anchorRow = ParseInt(xml.ReadElementContentAsString());
+                            anchorRow = ParseInt(await xml.ReadElementContentAsStringAsync().ConfigureAwait(false));
                             continue;
                         case "blip":
                             embedRid = GetRidAttr(xml, "embed");
@@ -88,7 +94,7 @@ internal sealed class SheetImageReader
                         if (anchorRow >= 0 && anchorCol >= 0 && embedRid is not null &&
                             mediaByRid.TryGetValue(embedRid, out string? mediaPath))
                         {
-                            var img = LoadImage(mediaPath);
+                            var img = await LoadImageAsync(mediaPath, ct).ConfigureAwait(false);
                             if (img is not null)
                                 result[(anchorRow, anchorCol)] = img;
                         }
@@ -101,13 +107,13 @@ internal sealed class SheetImageReader
         return result;
     }
 
-    private ExcelImage? LoadImage(string mediaPath)
+    private async ValueTask<ExcelImage?> LoadImageAsync(string mediaPath, CancellationToken ct)
     {
         var entry = _zip.GetEntry(mediaPath);
         if (entry is null) return null;
-        using var s = entry.Open();
+        await using var s = await entry.OpenAsync(ct).ConfigureAwait(false);
         using var ms = new MemoryStream();
-        s.CopyTo(ms);
+        await s.CopyToAsync(ms, ct).ConfigureAwait(false);
         if (ms.Length == 0) return null;
         return new ExcelImage(ms.ToArray());
     }

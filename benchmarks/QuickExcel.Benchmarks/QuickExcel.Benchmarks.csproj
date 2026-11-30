@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <!-- 版本钉在 excel/Directory.Packages.props（CPM）：对照组只出现在 benchmarks/ -->
+    <PackageReference Include="BenchmarkDotNet" />
     <PackageReference Include="MiniExcel" />
   </ItemGroup>
 

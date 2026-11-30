@@ -1,11 +1,7 @@
-using System.Diagnostics;
-using QuickExcel;
+using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Running;
 using MiniExcelLibs;
-
-// ---------------------------------------------------------------------------
-// QuickExcel vs MiniExcel benchmark: 100k rows export + import.
-// Run: dotnet run -c Release --project benchmarks/QuickExcel.Benchmarks
-// ---------------------------------------------------------------------------
+using QuickExcel;
 
 public sealed class Order
 {
@@ -20,13 +16,17 @@ public sealed class Order
 
 public static class Program
 {
-    private const int Rows = 100_000;
+    public static void Main(string[] args) =>
+        BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
+}
 
-    public static void Main()
+public static class BenchmarkData
+{
+    public static List<Order> CreateOrders(int rows)
     {
-        var data = new List<Order>(Rows);
+        var data = new List<Order>(rows);
         var baseDate = new DateTime(2020, 1, 1);
-        for (int i = 0; i < Rows; i++)
+        for (var i = 0; i < rows; i++)
         {
             data.Add(new Order
             {
@@ -39,86 +39,180 @@ public static class Program
                 Note = i % 7 == 0 ? "备注 & <特殊> 字符" : null,
             });
         }
-
-        string dir = Path.Combine(Path.GetTempPath(), "quickexcel_bench");
-        Directory.CreateDirectory(dir);
-        string fastFile = Path.Combine(dir, "fast.xlsx");
-        string miniFile = Path.Combine(dir, "mini.xlsx");
-        string tpl = Path.Combine(dir, "tpl.xlsx");
-        string tplOut = Path.Combine(dir, "tpl_out.xlsx");
-        // MiniExcel.SaveAs uses CreateNew by default -> drop stale outputs from previous runs
-        foreach (var f in new[] { fastFile, miniFile, tpl, tplOut })
-            if (File.Exists(f)) File.Delete(f);
-
-        Console.WriteLine($"Rows: {Rows:N0}");
-        Console.WriteLine();
-        Console.WriteLine($"{"op",-28} {"lib",-12} {"time",10} {"alloc",10} {"file",10}");
-
-        // ---- export ----
-        var t = Run(() => { MiniExcel.SaveAs(miniFile, data); return 0L; });
-        Report("export", "MiniExcel", t, s_alloc, new FileInfo(miniFile));
-
-        t = Run(() => { QuickExcel.Excel.SaveAs(fastFile, data); return 0L; });
-        Report("export", "QuickExcel", t, s_alloc, new FileInfo(fastFile));
-
-        // ---- import (typed) ----
-        t = Run(() =>
-        {
-            long n = 0;
-            foreach (var _ in MiniExcel.Query<Order>(miniFile)) n++;
-            return n;
-        });
-        Report("import typed", "MiniExcel", t, s_alloc, null);
-
-        t = Run(() =>
-        {
-            long n = 0;
-            foreach (var _ in QuickExcel.Excel.Query<Order>(fastFile)) n++;
-            return n;
-        });
-        Report("import typed", "QuickExcel", t, s_alloc, null);
-
-        // ---- import (validated) ----
-        var r = QuickExcel.Excel.Import<Order>(fastFile);
-        Console.WriteLine($"\nQuickExcel Import<Order>: valid={r.Data.Count:N0} errors={r.Errors.Count}");
-
-        // ---- template render (100k rows) ----
-        QuickExcel.Excel.SaveAs(tpl, new List<IDictionary<string, object?>>
-        {
-            new Dictionary<string, object?> { ["A"] = "标题 {{Title}}", ["B"] = "", ["C"] = "" },
-            new Dictionary<string, object?> { ["A"] = "Id", ["B"] = "Customer", ["C"] = "Amount" },
-            new Dictionary<string, object?> { ["A"] = "{{items.Id}}", ["B"] = "{{items.Customer}}", ["C"] = "{{items.Amount}}" },
-        }, new ExportOptions { PrintHeader = false });
-
-        t = Run(() =>
-        {
-            QuickExcel.Excel.SaveAsByTemplate(tplOut, tpl,
-                new Dictionary<string, object?> { ["Title"] = "百万订单", ["items"] = data });
-            return 0L;
-        });
-        Report("template 100k rows", "QuickExcel", t, s_alloc, new FileInfo(tplOut));
-
-        // ---- peak process memory ----
-        var p = Process.GetCurrentProcess();
-        Console.WriteLine($"\npeak working set: {p.PeakWorkingSet64 / 1024 / 1024:N0} MiB");
+        return data;
     }
 
-    private static long s_alloc;
+    public static List<IDictionary<string, object?>> CreateTemplateRows() =>
+    [
+        new Dictionary<string, object?>
+        {
+            ["A"] = "标题 {{Title}}",
+            ["B"] = "",
+            ["C"] = "",
+        },
+        new Dictionary<string, object?>
+        {
+            ["A"] = "Id",
+            ["B"] = "Customer",
+            ["C"] = "Amount",
+        },
+        new Dictionary<string, object?>
+        {
+            ["A"] = "{{items.Id}}",
+            ["B"] = "{{items.Customer}}",
+            ["C"] = "{{items.Amount}}",
+        },
+    ];
 
-    private static TimeSpan Run(Func<long> action)
+    public static string CreateDirectory() =>
+        Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"quickexcel_bdn_{Guid.NewGuid():N}")).FullName;
+
+    public static void DeleteFile(string path)
     {
-        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-        long before = GC.GetTotalAllocatedBytes(true);
-        var sw = Stopwatch.GetTimestamp();
-        action();
-        var elapsed = Stopwatch.GetElapsedTime(sw);
-        s_alloc = GC.GetTotalAllocatedBytes(true) - before;
-        return elapsed;
+        if (File.Exists(path)) File.Delete(path);
     }
 
-    private static void Report(string op, string lib, TimeSpan t, long alloc, FileInfo? file)
+    public static long GetRowCount(string path)
     {
-        string f = file is null ? "-" : $"{file.Length / 1024:N0} KiB";
-        Console.WriteLine($"{op,-28} {lib,-12} {t.TotalMilliseconds,9:N0} ms {alloc / 1024 / 1024,7:N1} MB {f,10}");
+        long count = 0;
+        foreach (var _ in Excel.Query(path, useHeaderRow: false)) count++;
+        return count;
     }
+}
+
+[MemoryDiagnoser]
+[MediumRunJob]
+public class ExcelExportBenchmarks
+{
+    [Params(100_000)] public int Rows { get; set; }
+    private List<Order> _data = [];
+    private string _directory = "";
+    private string _quickExcelPath = "";
+    private string _miniExcelPath = "";
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        _data = BenchmarkData.CreateOrders(Rows);
+        _directory = BenchmarkData.CreateDirectory();
+        _quickExcelPath = Path.Combine(_directory, "quickexcel.xlsx");
+        _miniExcelPath = Path.Combine(_directory, "miniexcel.xlsx");
+    }
+
+    [GlobalCleanup]
+    public void Cleanup()
+    {
+        BenchmarkData.DeleteFile(_quickExcelPath);
+        BenchmarkData.DeleteFile(_miniExcelPath);
+        if (Directory.Exists(_directory)) Directory.Delete(_directory);
+    }
+
+    [Benchmark(Baseline = true)]
+    public void QuickExcel_Sync() => Excel.SaveAs(_quickExcelPath, _data);
+
+    [Benchmark]
+    public Task QuickExcel_Async() => Excel.SaveAsAsync(_quickExcelPath, _data);
+
+    [Benchmark]
+    public void MiniExcel_Sync() => MiniExcel.SaveAs(_miniExcelPath, _data, overwriteFile: true);
+}
+
+[MemoryDiagnoser]
+[MediumRunJob]
+public class ExcelQueryBenchmarks
+{
+    [Params(100_000)] public int Rows { get; set; }
+    private string _directory = "";
+    private string _path = "";
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        _directory = BenchmarkData.CreateDirectory();
+        _path = Path.Combine(_directory, "orders.xlsx");
+        Excel.SaveAs(_path, BenchmarkData.CreateOrders(Rows));
+    }
+
+    [GlobalCleanup]
+    public void Cleanup()
+    {
+        BenchmarkData.DeleteFile(_path);
+        if (Directory.Exists(_directory)) Directory.Delete(_directory);
+    }
+
+    [Benchmark(Baseline = true)]
+    public int QuickExcel_Sync()
+    {
+        var count = 0;
+        foreach (var _ in Excel.Query<Order>(_path)) count++;
+        return count;
+    }
+
+    [Benchmark]
+    public int MiniExcel_Sync()
+    {
+        var count = 0;
+        foreach (var _ in MiniExcel.Query<Order>(_path)) count++;
+        return count;
+    }
+}
+
+[MemoryDiagnoser]
+[MediumRunJob]
+public class ExcelTemplateBenchmarks
+{
+    [Params(100_000)] public int Rows { get; set; }
+    private List<Order> _data = [];
+    private object _values = new();
+    private Dictionary<string, object> _miniExcelValues = [];
+    private string _directory = "";
+    private string _templatePath = "";
+    private string _quickExcelPath = "";
+    private string _miniExcelPath = "";
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        _data = BenchmarkData.CreateOrders(Rows);
+        _values = new { Title = "百万订单", items = _data };
+        _miniExcelValues = new Dictionary<string, object>
+        {
+            ["Title"] = "百万订单",
+            ["items"] = _data,
+        };
+        _directory = BenchmarkData.CreateDirectory();
+        _templatePath = Path.Combine(_directory, "template.xlsx");
+        _quickExcelPath = Path.Combine(_directory, "quickexcel.xlsx");
+        _miniExcelPath = Path.Combine(_directory, "miniexcel.xlsx");
+        MiniExcel.SaveAs(_templatePath, BenchmarkData.CreateTemplateRows(), printHeader: false);
+
+        Excel.SaveAsByTemplate(_quickExcelPath, _templatePath, _values);
+        MiniExcel.SaveAsByTemplate(_miniExcelPath, _templatePath, _miniExcelValues);
+        long quickExcelRows = BenchmarkData.GetRowCount(_quickExcelPath);
+        long miniExcelRows = BenchmarkData.GetRowCount(_miniExcelPath);
+        if (quickExcelRows != Rows + 2 || miniExcelRows != Rows + 2)
+            throw new InvalidOperationException(
+                $"Template output row mismatch: QuickExcel={quickExcelRows}, MiniExcel={miniExcelRows}, expected={Rows + 2}.");
+    }
+
+    [GlobalCleanup]
+    public void Cleanup()
+    {
+        BenchmarkData.DeleteFile(_templatePath);
+        BenchmarkData.DeleteFile(_quickExcelPath);
+        BenchmarkData.DeleteFile(_miniExcelPath);
+        if (Directory.Exists(_directory)) Directory.Delete(_directory);
+    }
+
+    [Benchmark(Baseline = true)]
+    public void QuickExcel_Sync() => Excel.SaveAsByTemplate(_quickExcelPath, _templatePath, _values);
+
+    [Benchmark]
+    public Task QuickExcel_Async() => Excel.SaveAsByTemplateAsync(_quickExcelPath, _templatePath, _values);
+
+    [Benchmark]
+    public void MiniExcel_Sync() => MiniExcel.SaveAsByTemplate(
+        _miniExcelPath,
+        _templatePath,
+        _miniExcelValues);
 }

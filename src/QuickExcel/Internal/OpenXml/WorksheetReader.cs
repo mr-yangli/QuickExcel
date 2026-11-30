@@ -41,12 +41,13 @@ internal sealed class ExcelRow
 /// Forward-only SAX reader over one worksheet's XML. Resolves shared strings, inline strings and
 /// style-based dates; unknown/empty cells are omitted. Exposes a single reusable <see cref="ExcelRow"/>.
 /// </summary>
-internal sealed class WorksheetReader : IDisposable
+internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
 {
     private readonly XmlReader _xml;
     private readonly string[] _shared;
     private readonly StylesReader _styles;
     private readonly ExcelRow _row = new();
+    private readonly System.Text.StringBuilder _inlineBuilder = new();
     private readonly List<MergeRange>? _merges;
     private int _mergePtr;
     private readonly List<(int r0, int c0, int r1, int c1, object? value)> _openMerges = new();
@@ -114,6 +115,130 @@ internal sealed class WorksheetReader : IDisposable
         }
         ApplyMerges();
         return true;
+    }
+
+    public async ValueTask<bool> ReadAsync(CancellationToken ct = default)
+    {
+        while (await _xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (_xml.NodeType == XmlNodeType.Element && _xml.LocalName == "row")
+                break;
+        }
+        if (_xml.EOF || _xml.NodeType != XmlNodeType.Element || _xml.LocalName != "row")
+            return false;
+
+        int rowNum = ParseRowNumber(_xml.GetAttribute("r"));
+        _row.Start(rowNum > 0 ? rowNum : _row.RowNumber + 1);
+
+        if (_xml.IsEmptyElement)
+        {
+            ApplyMerges();
+            return true;
+        }
+
+        while (await _xml.ReadAsync().ConfigureAwait(false))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (_xml.NodeType == XmlNodeType.EndElement && _xml.LocalName == "row")
+                break;
+            if (_xml.NodeType != XmlNodeType.Element || _xml.LocalName != "c")
+                continue;
+
+            string? cellRef = _xml.GetAttribute("r");
+            string? type = _xml.GetAttribute("t");
+            string? styleStr = _xml.GetAttribute("s");
+            int column = cellRef is not null ? CellReference.ParseColumn(cellRef) : _row.MaxColumn + 1;
+            int style = styleStr is not null && int.TryParse(styleStr, out int s) ? s : 0;
+            bool selfClosing = _xml.IsEmptyElement;
+
+            object? value = null;
+            if (!selfClosing)
+                value = await ReadCellValueAsync(type, style, ct).ConfigureAwait(false);
+
+            if (value is not null)
+                _row.Set(column, value);
+        }
+        ApplyMerges();
+        return true;
+    }
+
+    private async ValueTask<object?> ReadCellValueAsync(string? type, int style, CancellationToken ct)
+    {
+        switch (type)
+        {
+            case "inlineStr":
+                return await ReadInlineStringAsync(ct).ConfigureAwait(false);
+            case "s":
+            {
+                string? idx = await ReadValueTextAsync(ct).ConfigureAwait(false);
+                if (idx is not null && int.TryParse(idx, out int i) && i >= 0 && i < _shared.Length)
+                    return _shared[i];
+                return null;
+            }
+            case "str":
+            case "e":
+                return await ReadValueTextAsync(ct).ConfigureAwait(false);
+            case "b":
+            {
+                string? v = await ReadValueTextAsync(ct).ConfigureAwait(false);
+                return v == "1" || string.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
+            }
+            default:
+            {
+                string? v = await ReadValueTextAsync(ct).ConfigureAwait(false);
+                if (v is null || v.Length == 0) return null;
+                if (!double.TryParse(v, NumberStyles.Any, CultureInfo.InvariantCulture, out double d))
+                    return v;
+                if (_styles.IsDateTimeStyle(style))
+                {
+                    try { return DateTime.FromOADate(d); } catch { return d; }
+                }
+                return d;
+            }
+        }
+    }
+
+    private async ValueTask<string?> ReadInlineStringAsync(CancellationToken ct)
+    {
+        var sb = _inlineBuilder;
+        sb.Clear();
+        bool inT = false;
+        while (await _xml.ReadAsync().ConfigureAwait(false))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (_xml.NodeType == XmlNodeType.Element)
+            {
+                if (_xml.LocalName == "t") inT = true;
+            }
+            else if (_xml.NodeType == XmlNodeType.Text && inT)
+            {
+                sb.Append(_xml.Value);
+            }
+            else if (_xml.NodeType == XmlNodeType.EndElement)
+            {
+                if (_xml.LocalName == "t") inT = false;
+                else if (_xml.LocalName == "is") break;
+            }
+        }
+        return sb.Length == 0 ? null : sb.ToString();
+    }
+
+    private async ValueTask<string?> ReadValueTextAsync(CancellationToken ct)
+    {
+        string? result = null;
+        while (await _xml.ReadAsync().ConfigureAwait(false))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (_xml.NodeType == XmlNodeType.Element && _xml.LocalName == "v")
+            {
+                result = await _xml.ReadElementContentAsStringAsync().ConfigureAwait(false);
+                if (_xml.NodeType == XmlNodeType.EndElement && _xml.LocalName == "c")
+                    break;
+            }
+            else if (_xml.NodeType == XmlNodeType.EndElement && _xml.LocalName == "c")
+                break;
+        }
+        return result;
     }
 
     /// <summary>
@@ -187,7 +312,8 @@ internal sealed class WorksheetReader : IDisposable
     private string? ReadInlineString()
     {
         // <c t="inlineStr"><is><t>...</t></is></c>  (is may contain multiple <r><t> runs)
-        var sb = new System.Text.StringBuilder();
+        var sb = _inlineBuilder;
+        sb.Clear();
         int depth = 1;
         bool inT = false;
         while (_xml.Read())
@@ -233,4 +359,10 @@ internal sealed class WorksheetReader : IDisposable
         r is not null && int.TryParse(r, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : -1;
 
     public void Dispose() => _xml.Dispose();
+
+    public ValueTask DisposeAsync()
+    {
+        _xml.Dispose();
+        return ValueTask.CompletedTask;
+    }
 }
