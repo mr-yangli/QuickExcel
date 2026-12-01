@@ -36,8 +36,9 @@
         版本口径：legacy 线另起 4.x，不跟主分支的 10.x 混发；同版本号不同内容的两颗包会被消费方全局缓存压住，
         所以每重打一次包必升一颗，版本号改了就同步 CHANGELOG.md 那一节的标题。 -->
   <PropertyGroup>
-    <!-- 4.0.0：net462 兼容档首包。源码按 net462 口径改写，API 主面保持一致。 -->
-    <Version>4.0.0</Version>
+    <!-- 4.0.1：net462 兼容档。4.0.0 首次推送已占用版本号但未放出，按家规升修订号重发；
+         同步修正 nuspec 的 repository commit（指向 legacy 分支提交而非主分支旧提交）。 -->
+    <Version>4.0.1</Version>
     <PackageReadmeFile>quickexcel-usage.md</PackageReadmeFile>
     <PackageTags>excel;xlsx;spreadsheet;import;export;net462;netframework</PackageTags>
   </PropertyGroup>
