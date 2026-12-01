@@ -56,10 +56,6 @@ internal static class ValueSerializer
                     dt.ToOADate().ToString("R", CultureInfo.InvariantCulture));
             case DateTimeOffset dto:
                 return new XlSerializedCell(XlCellCategory.Time, dto.UtcDateTime.ToOADate().ToString("R", CultureInfo.InvariantCulture));
-            case DateOnly d:
-                return new XlSerializedCell(XlCellCategory.Date, ToDateOnlySerial(d).ToString("R", CultureInfo.InvariantCulture));
-            case TimeOnly t:
-                return new XlSerializedCell(XlCellCategory.Time, (t.ToTimeSpan().TotalDays).ToString("R", CultureInfo.InvariantCulture));
             case TimeSpan ts:
                 return new XlSerializedCell(XlCellCategory.Time, ts.TotalDays.ToString("R", CultureInfo.InvariantCulture));
             case Guid g:
@@ -83,11 +79,5 @@ internal static class ValueSerializer
         new(XlCellCategory.Number, v.ToString(Inv, CultureInfo.InvariantCulture));
     private static XlSerializedCell Num(string s) => new(XlCellCategory.Number, s);
 
-    /// <summary>DateOnly serial without the 1900 leap-day bug; matches Excel's date system.</summary>
-    public static double ToDateOnlySerial(DateOnly d)
-    {
-        var dt = d.ToDateTime(new TimeOnly(0, 0));
-        // OADate already includes the fake Feb-29-1900 for dates after 1900-03-01, matching Excel.
-        return dt.ToOADate();
-    }
+    // net462 无 DateOnly / TimeOnly（.NET 6+ 类型），日期统一走 DateTime 分支。
 }

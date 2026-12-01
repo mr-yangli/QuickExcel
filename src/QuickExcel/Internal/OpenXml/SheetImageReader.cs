@@ -26,7 +26,7 @@ internal sealed class SheetImageReader
         if (drawingRels is null) return result;
 
         string? drawingTarget = null;
-        await using (var stream = await drawingRels.OpenAsync(ct).ConfigureAwait(false))
+        using (var stream = drawingRels.Open())
         using (var xml = XmlReader.Create(stream, XlsxPackageReader.Settings))
         {
             while (await xml.ReadAsync().ConfigureAwait(false))
@@ -47,7 +47,7 @@ internal sealed class SheetImageReader
         var drels = _zip.GetEntry(drawingRelsPath);
         if (drels is not null)
         {
-            await using var drelsStream = await drels.OpenAsync(ct).ConfigureAwait(false);
+            using var drelsStream = drels.Open();
             using var xml = XmlReader.Create(drelsStream, XlsxPackageReader.Settings);
             while (await xml.ReadAsync().ConfigureAwait(false))
                 if (xml.NodeType == XmlNodeType.Element && xml.LocalName == "Relationship")
@@ -59,7 +59,7 @@ internal sealed class SheetImageReader
         }
 
         // 3. drawing anchors: from(col,row) + blip r:embed
-        await using (var stream = await drawingEntry.OpenAsync(ct).ConfigureAwait(false))
+        using (var stream = drawingEntry.Open())
         using (var xml = XmlReader.Create(stream, XlsxPackageReader.Settings))
         {
             int anchorRow = -1, anchorCol = -1;
@@ -111,9 +111,9 @@ internal sealed class SheetImageReader
     {
         var entry = _zip.GetEntry(mediaPath);
         if (entry is null) return null;
-        await using var s = await entry.OpenAsync(ct).ConfigureAwait(false);
+        using var s = entry.Open();
         using var ms = new MemoryStream();
-        await s.CopyToAsync(ms, ct).ConfigureAwait(false);
+        await s.CopyToAsync(ms, 81920, ct).ConfigureAwait(false);
         if (ms.Length == 0) return null;
         return new ExcelImage(ms.ToArray());
     }
@@ -135,7 +135,7 @@ internal sealed class SheetImageReader
         // combine dir + target, normalizing ../ segments
         string combined = dir + "/" + target;
         var parts = new List<string>();
-        foreach (var seg in combined.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var seg in combined.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries))
         {
             if (seg == ".") continue;
             if (seg == "..") { if (parts.Count > 0) parts.RemoveAt(parts.Count - 1); }

@@ -60,7 +60,8 @@ public class RoundtripTests : IDisposable
         var path = TempPath();
         Excel.SaveAs(path, Sample());
         using var zip = ZipFile.OpenRead(path);
-        var names = zip.Entries.Select(e => e.FullName).ToHashSet();
+        // net462 没有 Enumerable.ToHashSet（net472+ 才有）
+        var names = new HashSet<string>(zip.Entries.Select(e => e.FullName));
         Assert.Contains("[Content_Types].xml", names);
         Assert.Contains("_rels/.rels", names);
         Assert.Contains("xl/workbook.xml", names);

@@ -34,7 +34,7 @@ internal static class MergeCellScanner
     public static async ValueTask<List<MergeRange>?> ScanAsync(ZipArchiveEntry entry, CancellationToken ct)
     {
         List<MergeRange> ranges;
-        await using (var stream = await entry.OpenAsync(ct).ConfigureAwait(false))
+        using (var stream = entry.Open())
             ranges = await ScanStreamAsync(stream, ct).ConfigureAwait(false);
 
         if (ranges.Count == 0) return null;
@@ -51,7 +51,7 @@ internal static class MergeCellScanner
         while (true)
         {
             if (carry >= buf.Length) carry = 0;
-            int got = await stream.ReadAsync(buf.AsMemory(carry, buf.Length - carry), ct).ConfigureAwait(false);
+            int got = await stream.ReadAsync(buf, carry, buf.Length - carry, ct).ConfigureAwait(false);
             bool eof = got == 0;
             int total = carry + got;
             int from = ProcessRegion(buf, total, final: eof, list);
@@ -134,7 +134,7 @@ internal static class MergeCellScanner
         int start = i + 5;
         int quote = attributes.Slice(start).IndexOf((byte)'"');
         if (quote < 0) return null;
-        return Encoding.ASCII.GetString(attributes.Slice(start, quote));
+        return Encoding.ASCII.GetString(attributes.Slice(start, quote).ToArray());
     }
 
     internal static bool TryParseRef(string? reference, out MergeRange range)

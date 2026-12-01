@@ -25,7 +25,7 @@ internal static class CellImageReader
         var rels = zip.GetEntry("xl/_rels/cellimages.xml.rels");
         if (rels is not null)
         {
-            await using var relsStream = await rels.OpenAsync(ct).ConfigureAwait(false);
+            using var relsStream = rels.Open();
             using var rx = XmlReader.Create(relsStream, XlsxPackageReader.Settings);
             while (await rx.ReadAsync().ConfigureAwait(false))
                 if (rx.NodeType == XmlNodeType.Element && rx.LocalName == "Relationship")
@@ -37,7 +37,7 @@ internal static class CellImageReader
         }
 
         var map = new Dictionary<string, ExcelImage>(StringComparer.OrdinalIgnoreCase);
-        await using (var partStream = await part.OpenAsync(ct).ConfigureAwait(false))
+        using (var partStream = part.Open())
         using (var xml = XmlReader.Create(partStream, XlsxPackageReader.Settings))
         {
             string? currentName = null;
@@ -60,8 +60,8 @@ internal static class CellImageReader
                         && zip.GetEntry(mediaPath) is { } media && !map.ContainsKey(currentName))
                     {
                         using var ms = new MemoryStream();
-                        await using (var es = await media.OpenAsync(ct).ConfigureAwait(false))
-                            await es.CopyToAsync(ms, ct).ConfigureAwait(false);
+                        using (var es = media.Open())
+                            await es.CopyToAsync(ms, 81920, ct).ConfigureAwait(false);
                         try { map[currentName] = new ExcelImage(new ReadOnlyMemory<byte>(ms.ToArray())); }
                         catch { /* unknown format: skip */ }
                     }
@@ -85,7 +85,7 @@ internal static class CellImageReader
         var entry = zip.GetEntry(sheetPartPath);
         if (entry is null) return result;
 
-        await using var stream = await entry.OpenAsync(ct).ConfigureAwait(false);
+        using var stream = entry.Open();
         using var xml = XmlReader.Create(stream, XlsxPackageReader.Settings);
         int curRow = -1, curCol = -1;
 
@@ -139,9 +139,9 @@ internal static class CellImageReader
 
     private static string Resolve(string target)
     {
-        if (target.StartsWith('/')) return target[1..];
+        if (target.StartsWith("/", StringComparison.Ordinal)) return target[1..];
         var sb = new StringBuilder("xl/");
-        foreach (var seg in target.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var seg in target.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries))
         {
             if (seg == "..") continue;            // rels are relative to xl/ for cellimages
             if (seg == ".") continue;

@@ -47,8 +47,8 @@ public static class Excel
         var sheets = SheetBuilder.Build(value, options);
         var directory = Path.GetDirectoryName(Path.GetFullPath(path));
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        await using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, options.BufferSize, useAsync: true);
-        await using var buffered = new BufferedStream(fs, options.BufferSize);
+        using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, options.BufferSize, useAsync: true);
+        using var buffered = new BufferedStream(fs, options.BufferSize);
         await new XlsxWriter(buffered, options).WriteAsync(sheets, ct).ConfigureAwait(false);
     }
 
@@ -147,7 +147,7 @@ public static class Excel
     public static async Task<ImportResult<T>> ImportAsync<T>(string path, ImportOptions? options = null, CancellationToken ct = default) where T : class, new()
     {
         options ??= new ImportOptions();
-        await using var fs = OpenReadAsync(path, ct);
+        using var fs = OpenReadAsync(path, ct);
         return await ExcelImporter.ImportAsync<T>(fs, options, ct).ConfigureAwait(false);
     }
 
@@ -157,7 +157,7 @@ public static class Excel
         options ??= new ImportOptions();
         var seekable = await EnsureSeekableAsync(stream, ct).ConfigureAwait(false);
         try { return await ExcelImporter.ImportAsync<T>(seekable, options, ct).ConfigureAwait(false); }
-        finally { if (seekable != stream) await seekable.DisposeAsync().ConfigureAwait(false); }
+        finally { if (seekable != stream) seekable.Dispose(); }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -205,7 +205,7 @@ public static class Excel
     /// <summary>Asynchronously imports every worksheet from a file.</summary>
     public static async Task<Dictionary<string, ImportResult<T>>> ImportAllAsync<T>(string path, ImportOptions? options = null, CancellationToken ct = default) where T : class, new()
     {
-        await using var fs = OpenReadAsync(path, ct);
+        using var fs = OpenReadAsync(path, ct);
         return await ImportAllAsync<T>(fs, options, ct).ConfigureAwait(false);
     }
 
@@ -226,7 +226,7 @@ public static class Excel
             }
             return result;
         }
-        finally { if (seekable != stream) await seekable.DisposeAsync().ConfigureAwait(false); }
+        finally { if (seekable != stream) seekable.Dispose(); }
     }
 
     private static ImportOptions CloneForSheet(ImportOptions? options, string sheetName)
@@ -282,9 +282,9 @@ public static class Excel
         options ??= new TemplateOptions();
         var directory = Path.GetDirectoryName(Path.GetFullPath(outputPath));
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        await using var template = OpenReadAsync(templatePath, ct);
-        await using var fs = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true);
-        await using var buffered = new BufferedStream(fs, 1 << 16);
+        using var template = OpenReadAsync(templatePath, ct);
+        using var fs = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true);
+        using var buffered = new BufferedStream(fs, 1 << 16);
         await TemplateEngine.RenderAsync(template, buffered, value, options, ct).ConfigureAwait(false);
     }
 
@@ -293,7 +293,7 @@ public static class Excel
         options ??= new TemplateOptions();
         var seekable = await EnsureSeekableAsync(template, ct).ConfigureAwait(false);
         try { await TemplateEngine.RenderAsync(seekable, output, value, options, ct).ConfigureAwait(false); }
-        finally { if (seekable != template) await seekable.DisposeAsync().ConfigureAwait(false); }
+        finally { if (seekable != template) seekable.Dispose(); }
     }
 
     /// <summary>Renders a template into memory and returns the .xlsx bytes.</summary>
@@ -375,7 +375,7 @@ public static class Excel
     {
         if (stream.CanSeek) return stream;
         var ms = new MemoryStream();
-        await stream.CopyToAsync(ms, ct).ConfigureAwait(false);
+        await stream.CopyToAsync(ms, 81920, ct).ConfigureAwait(false);
         ms.Position = 0;
         return ms;
     }

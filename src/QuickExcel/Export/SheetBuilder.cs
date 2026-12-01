@@ -26,7 +26,7 @@ internal static class SheetBuilder
 {
     public static List<SheetInput> Build(object value, ExportOptions options)
     {
-        ArgumentNullException.ThrowIfNull(value);
+        if (value is null) throw new ArgumentNullException(nameof(value));
 
         if (value is IEnumerable<ExcelSheet> multi)
         {

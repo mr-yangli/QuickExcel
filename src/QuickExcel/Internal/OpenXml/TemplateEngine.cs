@@ -23,7 +23,7 @@ internal static class TemplateEngine
 
     public static async Task RenderAsync(Stream templateStream, Stream outputStream, object value, TemplateOptions options, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(value);
+        if (value is null) throw new ArgumentNullException(nameof(value));
 
         await using var pkg = await XlsxPackageReader.OpenAsync(templateStream, ct).ConfigureAwait(false);
         var sheetInfo = pkg.ResolveSheet(options.SheetName);
@@ -33,8 +33,8 @@ internal static class TemplateEngine
         var sheetEntry = pkg.Archive.GetEntry(sheetPart)
             ?? throw new InvalidDataException($"Template worksheet part '{sheetPart}' is missing.");
         XDocument doc;
-        await using (var es = await sheetEntry.OpenAsync(ct).ConfigureAwait(false))
-            doc = await XDocument.LoadAsync(es, LoadOptions.None, ct).ConfigureAwait(false);
+        using (var es = sheetEntry.Open())
+            doc = XDocument.Load(es, LoadOptions.None);
 
         var ns = doc.Root!.Name.Namespace;
         var sheetData = doc.Root.Element(ns + "sheetData");
@@ -201,7 +201,7 @@ internal static class TemplateEngine
         byte[] prefixBytes = Encoding.UTF8.GetBytes(sheetPrefix);
         byte[] suffixBytes = Encoding.UTF8.GetBytes(sheetSuffix);
 
-        await using var outZip = await ZipArchive.CreateAsync(outputStream, ZipArchiveMode.Create, leaveOpen: true, entryNameEncoding: null, ct).ConfigureAwait(false);
+        using var outZip = new ZipArchive(outputStream, ZipArchiveMode.Create, leaveOpen: true, null);
 
         foreach (var e in pkg.Archive.Entries)
         {
@@ -213,11 +213,11 @@ internal static class TemplateEngine
             if (e.FullName == sheetPart)
             {
                 var entry = outZip.CreateEntry(e.FullName, CompressionLevel.Optimal);
-                await using var sheetDst = await entry.OpenAsync(ct).ConfigureAwait(false);
-                await sheetDst.WriteAsync(prefixBytes, ct).ConfigureAwait(false);
+                using var sheetDst = entry.Open();
+                await sheetDst.WriteAsync(prefixBytes, 0, prefixBytes.Length, ct).ConfigureAwait(false);
                 sheetBody.Position = 0;
-                await sheetBody.CopyToAsync(sheetDst, ct).ConfigureAwait(false);
-                await sheetDst.WriteAsync(suffixBytes, ct).ConfigureAwait(false);
+                await sheetBody.CopyToAsync(sheetDst, 81920, ct).ConfigureAwait(false);
+                await sheetDst.WriteAsync(suffixBytes, 0, suffixBytes.Length, ct).ConfigureAwait(false);
                 continue;
             }
             if (overrides.TryGetValue(e.FullName, out var replaced))
@@ -225,10 +225,10 @@ internal static class TemplateEngine
                 await WriteEntryAsync(outZip, e.FullName, replaced, ct: ct).ConfigureAwait(false);
                 continue;
             }
-            await using var src = await e.OpenAsync(ct).ConfigureAwait(false);
+            using var src = e.Open();
             var copy = outZip.CreateEntry(e.FullName, CompressionLevel.Optimal);
-            await using var dst = await copy.OpenAsync(ct).ConfigureAwait(false);
-            await src.CopyToAsync(dst, ct).ConfigureAwait(false);
+            using var dst = copy.Open();
+            await src.CopyToAsync(dst, 81920, ct).ConfigureAwait(false);
         }
 
         foreach (var (name, data) in additions)
@@ -322,7 +322,7 @@ internal static class TemplateEngine
                         literals[mi] = text[pos..matches[mi].Index];
                         pos = matches[mi].Index + matches[mi].Length;
                         string expr = matches[mi].Groups[1].Value;
-                        if (expr.StartsWith('@')) { expr = expr[1..]; imageFlags[mi] = true; }
+                        if (expr.StartsWith("@", StringComparison.Ordinal)) { expr = expr[1..]; imageFlags[mi] = true; }
                         expressions[mi] = expr;
 
                         if (imageFlags[mi]) continue; // image placeholder: no collection expansion
@@ -505,7 +505,6 @@ internal static class TemplateEngine
     {
         DateTime dtv when !string.Equals(options.DateTimeFormat, "serial", StringComparison.OrdinalIgnoreCase)
             => dtv.ToString(options.DateTimeFormat, CultureInfo.InvariantCulture),
-        DateOnly dov => dov.ToString(options.DateOnlyFormat, CultureInfo.InvariantCulture),
         _ => ValueResolver.ToDisplay(value)
     };
 
@@ -527,12 +526,6 @@ internal static class TemplateEngine
                     writer.WriteElementString("v", dt.ToOADate().ToString("0.#########", CultureInfo.InvariantCulture));
                 else
                     WriteInlineString(writer, dt.ToString(options.DateTimeFormat, CultureInfo.InvariantCulture));
-                break;
-            case DateOnly dod:
-                if (string.Equals(options.DateOnlyFormat, "serial", StringComparison.OrdinalIgnoreCase))
-                    writer.WriteElementString("v", (dod.DayNumber - 693595).ToString(CultureInfo.InvariantCulture));
-                else
-                    WriteInlineString(writer, dod.ToString(options.DateOnlyFormat, CultureInfo.InvariantCulture));
                 break;
             default:
                 WriteInlineString(writer, ValueResolver.ToDisplay(value));
@@ -648,16 +641,16 @@ internal static class TemplateEngine
 
     private static string ResolveTarget(string target, string baseDir)
     {
-        if (target.StartsWith('/')) return target[1..];
+        if (target.StartsWith("/", StringComparison.Ordinal)) return target[1..];
         string combined = baseDir + "/" + target;
         // normalize ../ segments
         var parts = new List<string>();
-        foreach (var seg in combined.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var seg in combined.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries))
         {
             if (seg == "..") { if (parts.Count > 0) parts.RemoveAt(parts.Count - 1); }
             else if (seg != ".") parts.Add(seg);
         }
-        return string.Join('/', parts);
+        return string.Join("/", parts);
     }
 
     private static int MaxRid(string? relsXml)
@@ -695,7 +688,7 @@ internal static class TemplateEngine
             {
                 var embed = blip.Attributes().FirstOrDefault(x => x.Name.LocalName == "embed");
                 if (embed is not null &&
-                    int.TryParse(embed.Value.AsSpan(3), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
+                    int.TryParse(embed.Value.Substring(3), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
                     embed.SetValue("rId" + (n + ridOffset));
             }
         }
@@ -712,7 +705,7 @@ internal static class TemplateEngine
         foreach (var rel in ours.Root!.Elements())
         {
             var id = (string?)rel.Attribute("Id") ?? "rId1";
-            int n = int.TryParse(id.AsSpan(3), out var parsed) ? parsed : 1;
+            int n = int.TryParse(id.Substring(3), out var parsed) ? parsed : 1;
             var target = (string?)rel.Attribute("Target") ?? "";
             var type = (string?)rel.Attribute("Type") ?? "";
             sb.Append($"<Relationship Id=\"rId{n + ridOffset}\" Type=\"{type}\" Target=\"{target}\"/>");
@@ -759,9 +752,9 @@ internal static class TemplateEngine
 
     private static async Task<byte[]> ReadEntryAsync(ZipArchiveEntry e, CancellationToken ct)
     {
-        await using var s = await e.OpenAsync(ct).ConfigureAwait(false);
+        using var s = e.Open();
         using var ms = new MemoryStream();
-        await s.CopyToAsync(ms, ct).ConfigureAwait(false);
+        await s.CopyToAsync(ms, 81920, ct).ConfigureAwait(false);
         return ms.ToArray();
     }
 
@@ -784,7 +777,7 @@ internal static class TemplateEngine
         CompressionLevel level = CompressionLevel.Optimal, CancellationToken ct = default)
     {
         var e = zip.CreateEntry(name, level);
-        await using var s = await e.OpenAsync(ct).ConfigureAwait(false);
-        await s.WriteAsync(data, ct).ConfigureAwait(false);
+        using var s = e.Open();
+        await s.WriteAsync(data, 0, data.Length, ct).ConfigureAwait(false);
     }
 }

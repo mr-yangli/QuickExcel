@@ -77,7 +77,7 @@ internal static class ValueConverter
             // that a direct double -> decimal cast can lose.
             // Integral targets must be whole numbers; fractional values keep the old path so
             // they still produce a located conversion error instead of being silently truncated.
-            if (double.IsFinite(num) && num == Math.Truncate(num))
+            if (!double.IsNaN(num) && !double.IsInfinity(num) && num == Math.Truncate(num))
             {
                 try
                 {
@@ -129,12 +129,6 @@ internal static class ValueConverter
             if (underlying == typeof(Guid)) { value = Guid.Parse(text); return true; }
             if (underlying.IsEnum) { value = Enum.Parse(underlying, text, ignoreCase: true); return true; }
             if (underlying == typeof(DateTime)) { value = ParseDateTime(text, raw); return true; }
-            if (underlying == typeof(DateOnly))
-            {
-                var dt = ParseDateTime(text, raw);
-                value = DateOnly.FromDateTime(dt);
-                return true;
-            }
             if (underlying == typeof(DateTimeOffset))
             {
                 var dt = ParseDateTime(text, raw);

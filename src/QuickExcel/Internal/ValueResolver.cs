@@ -18,7 +18,9 @@ internal static class ValueResolver
     public static bool TryResolve(object? root, string path, out object? value)
     {
         value = null;
-        var segments = path.Split('.', 2, StringSplitOptions.TrimEntries);
+        var segments = path.Split(new[] { '.' }, 2, StringSplitOptions.None);
+        // net462 没有 StringSplitOptions.TrimEntries，手工还原其语义
+        if (segments.Length > 0) segments[0] = segments[0].Trim();
         if (segments.Length == 0 || !TryGetMember(root, segments[0], out object? cur))
             return false;
         if (segments.Length == 1) { value = cur; return true; }

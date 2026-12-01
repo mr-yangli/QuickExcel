@@ -28,8 +28,12 @@ public sealed class ExcelImage : IEquatable<ExcelImage>
     public static ExcelImage FromFile(string path) =>
         new(new ReadOnlyMemory<byte>(File.ReadAllBytes(path)));
 
-    public static async Task<ExcelImage> FromFileAsync(string path, CancellationToken ct = default) =>
-        new(new ReadOnlyMemory<byte>(await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false)));
+    // net462 没有 File.ReadAllBytesAsync：保持异步签名，同步读盘后装箱成 Task。
+    public static Task<ExcelImage> FromFileAsync(string path, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(new ExcelImage(File.ReadAllBytes(path)));
+    }
 
     public static ExcelImage FromStream(Stream stream)
     {
@@ -43,7 +47,7 @@ public sealed class ExcelImage : IEquatable<ExcelImage>
     public static async Task<ExcelImage> FromStreamAsync(Stream stream, CancellationToken ct = default)
     {
         using var copy = new MemoryStream();
-        await stream.CopyToAsync(copy, ct).ConfigureAwait(false);
+        await stream.CopyToAsync(copy, 81920, ct).ConfigureAwait(false);
         return new ExcelImage(new ReadOnlyMemory<byte>(copy.ToArray()));
     }
 

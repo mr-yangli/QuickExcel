@@ -1,15 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- TFM/LangVersion/Nullable/ImplicitUsings 见 excel/Directory.Build.props -->
+    <!-- TFM/LangVersion/Nullable/ImplicitUsings 见 excel/Directory.Build.props（legacy/net462） -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
 
-    <PackageId>QuickExcel</PackageId>
-    <Description>High-performance, zero-dependency streaming Excel (xlsx) import/export for .NET 10 / .NET 11. Features: DataAnnotations validation, image import/export, template export/import, SAX-based low-memory read/write.</Description>
-    <PackageTags>excel;xlsx;import;export;performance;dotnet10;dotnet11</PackageTags>
+    <!-- legacy 线独立包名，避免与主分支 10.x 混发 -->
+    <PackageId>QuickExcel.Legacy</PackageId>
+    <Description>High-performance streaming Excel (xlsx) import/export for .NET Framework 4.6.2. No third-party dependencies (only BCL compatibility packages for net462). Features: DataAnnotations validation, image import/export, template export/import, SAX-based low-memory read/write.</Description>
+    <PackageTags>excel;xlsx;import;export;performance;net462;netframework</PackageTags>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
+
+  <!-- net462 缺失的 BCL 补丁：System.Memory 提供 Span/Memory/Index/Range，
+       Bcl.AsyncInterfaces 提供 IAsyncDisposable，Tasks.Extensions 提供 ValueTask。 -->
+  <ItemGroup>
+    <PackageReference Include="System.Memory" />
+    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" />
+    <PackageReference Include="System.Threading.Tasks.Extensions" />
+    <PackageReference Include="System.ValueTuple" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="QuickExcel.Tests" />

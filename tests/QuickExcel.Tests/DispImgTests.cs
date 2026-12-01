@@ -96,7 +96,7 @@ public class DispImgTests : IDisposable
             {
                 var e = zip.CreateEntry("xl/media/image1.png", CompressionLevel.NoCompression);
                 using var w = e.Open();
-                w.Write(Red);
+                w.Write(Red, 0, Red.Length);
             }
         }
         return p;

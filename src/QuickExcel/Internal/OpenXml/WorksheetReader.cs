@@ -363,6 +363,6 @@ internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
     public ValueTask DisposeAsync()
     {
         _xml.Dispose();
-        return ValueTask.CompletedTask;
+        return default;
     }
 }

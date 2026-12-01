@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Collections.Concurrent;
 using System.Text;
 
@@ -7,34 +6,36 @@ namespace QuickExcel.Internal.OpenXml;
 /// <summary>Low-level helpers for hand-built OOXML: escaping and column-letter caching.</summary>
 internal static class XmlUtility
 {
-    /// <summary>Everything that must take the slow path in element text: the three entities plus
-    /// the control characters XML 1.0 forbids (0x00-0x08, 0x0B, 0x0C, 0x0E-0x1F; \t \n \r are the
-    /// three legal ones). The fast path used to probe only &amp; &lt; &gt;, so a value like
-    /// "\x01abc" returned untouched and produced an invalid part — the loop below that drops
-    /// them was unreachable for such values. <see cref="AttributeDirtyChars"/> must keep this list.</summary>
-    private static readonly SearchValues<char> TextDirtyChars = SearchValues.Create(
-        '&', '<', '>',
-        '\u0000', '\u0001', '\u0002', '\u0003', '\u0004', '\u0005', '\u0006', '\u0007', '\u0008',
-        '\u000B', '\u000C', '\u000E', '\u000F', '\u0010', '\u0011', '\u0012', '\u0013', '\u0014',
-        '\u0015', '\u0016', '\u0017', '\u0018', '\u0019', '\u001A', '\u001B', '\u001C', '\u001D',
-        '\u001E', '\u001F');
+    // net462 没有 SearchValues<T>：脏字符全是 ASCII，用 128 长度的布尔查表等价替代。
+    private static readonly bool[] TextDirtyChars = BuildDirtyChars(includeQuote: false);
+    private static readonly bool[] AttributeDirtyChars = BuildDirtyChars(includeQuote: true);
 
-    /// <summary>Attribute values are double-quoted here (<c name="…"/>) so the fast path must also
-    /// stop on <c>"</c> — that character is fine in element text (<see cref="TextDirtyChars"/>)
-    /// and would emit a broken attribute if left as-is.</summary>
-    private static readonly SearchValues<char> AttributeDirtyChars = SearchValues.Create(
-        '&', '<', '>', '"',
-        '\u0000', '\u0001', '\u0002', '\u0003', '\u0004', '\u0005', '\u0006', '\u0007', '\u0008',
-        '\u000B', '\u000C', '\u000E', '\u000F', '\u0010', '\u0011', '\u0012', '\u0013', '\u0014',
-        '\u0015', '\u0016', '\u0017', '\u0018', '\u0019', '\u001A', '\u001B', '\u001C', '\u001D',
-        '\u001E', '\u001F');
+    private static bool[] BuildDirtyChars(bool includeQuote)
+    {
+        var flags = new bool[0x80];
+        flags['&'] = flags['<'] = flags['>'] = true;
+        if (includeQuote) flags['"'] = true;
+        for (int c = 0x00; c <= 0x08; c++) flags[c] = true;
+        flags[0x0B] = flags[0x0C] = true;
+        for (int c = 0x0E; c <= 0x1F; c++) flags[c] = true;
+        return flags;
+    }
+
+    private static bool ContainsDirty(string? text, bool[] flags)
+    {
+        if (text is null) return false;
+        foreach (char c in text)
+            if (c < flags.Length && flags[c]) return true;
+        return false;
+    }
 
     /// <summary>Escapes text content for an XML element (does not touch quotes since element text
     /// needs none). Attribute values must go through <see cref="EscapeAttribute"/> instead.</summary>
     public static string Escape(string? text)
     {
-        if (string.IsNullOrEmpty(text)) return text ?? string.Empty;
-        if (!text.AsSpan().ContainsAny(TextDirtyChars)) return text;
+        // 不用 string.IsNullOrEmpty：net462 的 BCL 没有 [NotNullWhen(false)] 注解，编译器无法收窄
+        if (text is null || text.Length == 0) return string.Empty;
+        if (!ContainsDirty(text, TextDirtyChars)) return text;
 
         var sb = new StringBuilder(text.Length + 8);
         foreach (char c in text)
@@ -59,8 +60,9 @@ internal static class XmlUtility
     /// <c>&lt;sheet name="…"/&gt;</c> when a sheet name carries one.</summary>
     public static string EscapeAttribute(string? text)
     {
-        if (string.IsNullOrEmpty(text)) return text ?? string.Empty;
-        if (!text.AsSpan().ContainsAny(AttributeDirtyChars)) return text;
+        // 不用 string.IsNullOrEmpty：net462 的 BCL 没有 [NotNullWhen(false)] 注解，编译器无法收窄
+        if (text is null || text.Length == 0) return string.Empty;
+        if (!ContainsDirty(text, AttributeDirtyChars)) return text;
 
         var sb = new StringBuilder(text.Length + 8);
         foreach (char c in text)

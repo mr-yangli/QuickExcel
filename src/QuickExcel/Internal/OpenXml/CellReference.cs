@@ -22,7 +22,7 @@ internal static class CellReference
             buffer[--idx] = (char)('A' + rem);
             n = n / 26 - 1;
         }
-        return new string(buffer.Slice(idx));
+        return new string(buffer.Slice(idx).ToArray());
     }
 
     /// <summary>Writes a full A1 reference (e.g. "AB12") into <paramref name="destination"/>, returning the chars written.</summary>

@@ -1,18 +1,31 @@
 <Project>
 
-  <!-- excel/ 子树的集中包管理（CPM）。src/QuickExcel 零依赖、不出现在这里；
-       测试四件套与基准对照组 MiniExcel 的版本只在 benchmarks/ 与 tests/ 出现。 -->
+  <!-- excel/ 子树的集中包管理（CPM）。src/QuickExcel 的业务依赖只有 net462 缺失的 BCL 补丁包
+        （System.Memory 等）；测试四件套与基准对照组 MiniExcel 的版本只在 benchmarks/ 与 tests/ 出现。 -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- net462 构建：免装 Developer Pack 的引用程序集 -->
+    <PackageVersion Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" />
+    <!-- net462 缺失的现代 BCL：Span/Memory、IAsyncDisposable、ValueTask。
+         System.Memory 同时提供 Index/Range（范围运算符）与 System.HashCode。 -->
+    <PackageVersion Include="System.Memory" Version="4.5.5" />
+    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="8.0.0" />
+    <!-- 4.5.4 只有泛型 ValueTask<T>；源码用到非泛型 ValueTask / CompletedTask，须 4.6.0+ -->
+    <PackageVersion Include="System.Threading.Tasks.Extensions" Version="4.6.0" />
+    <!-- net462 框架不带 ValueTuple，命名元组需要它提供 System.ValueTuple 与 TupleElementNamesAttribute -->
+    <PackageVersion Include="System.ValueTuple" Version="4.5.0" />
+
     <!-- xunit v2 + VSTest：文档三件套统一测试形状（QuickSql 侧是 xunit.v3/MTP，两本账互不影响） -->
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />
-    <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
+    <!-- 3.x 的 runner 最低 net472；legacy 线钉回支持 net452+ 的 2.8.2 -->
+    <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <!-- BenchmarkDotNet 0.16+ 不再覆盖 .NET Framework，legacy 线钉回支持 net461+ 的末档 -->
+    <PackageVersion Include="BenchmarkDotNet" Version="0.13.12" />
 
     <!-- 基准对照组。只在 benchmarks/ 出现：基准要的是"业界公认的快"，
          QuickExcel 本体的零依赖纪律不为它破例。 -->

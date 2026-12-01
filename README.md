@@ -10,6 +10,8 @@ MIT 协议，零第三方依赖。
 dotnet add package QuickExcel
 ```
 
+> **.NET Framework 4.6.2 用户**：请使用本仓 `legacy/net462` 分支产出的独立包 `QuickExcel.Legacy`（4.x 版本线），主分支 `QuickExcel`（10.x）只覆盖 `net10.0` / `net11.0`。该分支精确钉 `net462`，避免 netstandard2.0 在 4.6.1/4.6.2 上的 facade 与绑定重定向坑。
+
 ## 快速上手
 
 ```csharp

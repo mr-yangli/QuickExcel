@@ -32,7 +32,7 @@ internal sealed class XlsxPackageReader : IDisposable, IAsyncDisposable
 
     public static async Task<XlsxPackageReader> OpenAsync(Stream stream, CancellationToken ct)
     {
-        var zip = await ZipArchive.CreateAsync(stream, ZipArchiveMode.Read, leaveOpen: true, Encoding.UTF8, ct).ConfigureAwait(false);
+        var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
         var reader = new XlsxPackageReader(zip);
         try
         {
@@ -41,7 +41,7 @@ internal sealed class XlsxPackageReader : IDisposable, IAsyncDisposable
         }
         catch
         {
-            await zip.DisposeAsync().ConfigureAwait(false);
+            zip.Dispose();
             throw;
         }
     }
@@ -92,7 +92,7 @@ internal sealed class XlsxPackageReader : IDisposable, IAsyncDisposable
         var wb = Find("xl/workbook.xml");
         if (wb is null) throw new InvalidDataException("Not a valid xlsx: xl/workbook.xml missing.");
         var declared = new List<(string name, string rid, string sid)>();
-        await using (var stream = await wb.OpenAsync(ct).ConfigureAwait(false))
+        using (var stream = wb.Open())
         using (var xml = XmlReader.Create(stream, Settings))
         {
             while (await xml.ReadAsync().ConfigureAwait(false))
@@ -106,7 +106,7 @@ internal sealed class XlsxPackageReader : IDisposable, IAsyncDisposable
         var rels = Find("xl/_rels/workbook.xml.rels");
         if (rels is not null)
         {
-            await using var stream = await rels.OpenAsync(ct).ConfigureAwait(false);
+            using var stream = rels.Open();
             using var xml = XmlReader.Create(stream, Settings);
             while (await xml.ReadAsync().ConfigureAwait(false))
                 if (xml.NodeType == XmlNodeType.Element && xml.LocalName == "Relationship")
@@ -157,7 +157,7 @@ internal sealed class XlsxPackageReader : IDisposable, IAsyncDisposable
         var sst = Find("xl/sharedStrings.xml");
         if (sst is null) { _sharedStrings = Array.Empty<string>(); return; }
         var list = new List<string>();
-        await using var stream = await sst.OpenAsync(ct).ConfigureAwait(false);
+        using var stream = sst.Open();
         using var xml = XmlReader.Create(stream, Settings);
         var sb = new System.Text.StringBuilder();
         bool inSi = false;
@@ -187,7 +187,7 @@ internal sealed class XlsxPackageReader : IDisposable, IAsyncDisposable
     {
         var st = Find("xl/styles.xml");
         if (st is null) { _styles = StylesReader.Empty; return; }
-        await using var stream = await st.OpenAsync(ct).ConfigureAwait(false);
+        using var stream = st.Open();
         _styles = await StylesReader.ParseAsync(stream, ct).ConfigureAwait(false);
     }
 
@@ -198,7 +198,7 @@ internal sealed class XlsxPackageReader : IDisposable, IAsyncDisposable
             ?? throw new InvalidDataException($"Worksheet part '{info.PartPath}' missing.");
         bool fill = options?.FillMergedCells ?? true;
         List<MergeRange>? merges = fill ? await MergeCellScanner.ScanAsync(entry, ct).ConfigureAwait(false) : null;
-        var stream = await entry.OpenAsync(ct).ConfigureAwait(false);
+        var stream = entry.Open();
         var xml = XmlReader.Create(stream, Settings);
         return new WorksheetReader(xml, _sharedStrings!, _styles!, merges);
     }
@@ -276,5 +276,5 @@ internal sealed class XlsxPackageReader : IDisposable, IAsyncDisposable
 
     public void Dispose() => _zip.Dispose();
 
-    public async ValueTask DisposeAsync() => await _zip.DisposeAsync().ConfigureAwait(false);
+    public async ValueTask DisposeAsync() => _zip.Dispose();
 }

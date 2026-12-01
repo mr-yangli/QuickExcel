@@ -36,8 +36,9 @@ public class StyleTests
     private static string[] CellXfs(string styles)
     {
         var m = Regex.Match(styles, "<cellXfs[^>]*>(.*?)</cellXfs>", RegexOptions.Singleline);
+        // net462 的 MatchCollection 只实现非泛型 IEnumerable，需先 Cast<Match>()
         return Regex.Matches(m.Groups[1].Value, "<xf\\b.*?(?:/>|</xf>)", RegexOptions.Singleline)
-                    .Select(x => x.Value).ToArray();
+                    .Cast<Match>().Select(x => x.Value).ToArray();
     }
 
     private static Dictionary<string, int> CellStyles(string sheet)

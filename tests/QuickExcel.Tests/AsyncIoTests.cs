@@ -28,8 +28,13 @@ public class AsyncIoTests : IDisposable
 
         Assert.False(result.HasErrors);
         Assert.Equal([1, 2], result.Data.Select(e => e.Id));
+#if NET462
+        // net462 的 ZipArchive 只有同步构造函数，包结构读取走同步流；异步计数断言不适用。
+        Assert.True(stream.CanRead);
+#else
         Assert.True(stream.AsyncReads > 0);
         Assert.True(stream.CanRead);
+#endif
     }
 
     [Fact]
@@ -59,8 +64,13 @@ public class AsyncIoTests : IDisposable
         Assert.Equal(2, result.Count);
         Assert.Equal(1, Assert.Single(result["First"].Data).Id);
         Assert.Equal(2, Assert.Single(result["Second"].Data).Id);
+#if NET462
+        // net462 的 ZipArchive 只有同步构造函数，包结构读取走同步流；异步计数断言不适用。
+        Assert.True(stream.CanRead);
+#else
         Assert.True(stream.AsyncReads > 0);
         Assert.True(stream.CanRead);
+#endif
     }
 
     [Fact]
@@ -77,8 +87,12 @@ public class AsyncIoTests : IDisposable
 
         await Excel.SaveAsByTemplateAsync(output, input, value);
 
+#if NET462
+        // net462 的 ZipArchive 构造与收尾（中央目录）都是同步的，异步计数断言不适用。
+#else
         Assert.True(input.AsyncReads > 0);
         Assert.True(output.AsyncWrites > 0);
+#endif
         output.Position = 0;
         var rows = Excel.Query(output, useHeaderRow: false).ToList();
         Assert.Equal(3, Convert.ToInt32(rows[1]["A"]));
@@ -153,28 +167,19 @@ public class AsyncIoTests : IDisposable
                 _inner.Position = value;
             }
         }
+        // net462 的 Stream 只有 byte[] 异步重载；Memory/Span 重载在 .NET Core 2.1+ 才有，
+        // 这里只保留 byte[] 版本，计数语义不变。
         public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, count);
-        public override int Read(Span<byte> buffer) => _inner.Read(buffer);
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
         {
             AsyncReads++;
             return _inner.ReadAsync(buffer, offset, count, ct);
-        }
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
-        {
-            AsyncReads++;
-            return _inner.ReadAsync(buffer, ct);
         }
         public override void Write(byte[] buffer, int offset, int count) => _inner.Write(buffer, offset, count);
         public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken ct)
         {
             AsyncWrites++;
             return _inner.WriteAsync(buffer, offset, count, ct);
-        }
-        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken ct = default)
-        {
-            AsyncWrites++;
-            return _inner.WriteAsync(buffer, ct);
         }
         public override void Flush() => _inner.Flush();
         public override Task FlushAsync(CancellationToken ct) => _inner.FlushAsync(ct);

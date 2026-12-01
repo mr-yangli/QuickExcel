@@ -1,7 +1,7 @@
 <Project>
 
   <!-- 由原 QuickNet 单仓拆出为独立仓：作者/许可/仓库地址内联自原根 Directory.Build.props，
-       仓库地址指向本家独立仓（GitHub: mr-yangli）。 -->
+        仓库地址指向本家独立仓（GitHub: mr-yangli）。 -->
   <PropertyGroup>
     <Authors>YANGLI</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -10,31 +10,36 @@
     <RepositoryUrl>https://github.com/mr-yangli/QuickExcel.git</RepositoryUrl>
   </PropertyGroup>
   <PropertyGroup>
-    <!-- 多目标 net10.0 + net11.0（2026-11-11，随 QuickJob 10.1.0 的先例）：单包双资产，
-         消费方按宿主 TFM 自动还原；两档都是现代 .NET，不带任何向下兼容层。
-         tests / samples / benchmarks 一并继承双档。 -->
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <!-- legacy/net462 分支：只服务 .NET Framework 4.6.2 宿主，与主分支 net10.0;net11.0 完全隔离。
+         选 net462 类库而非 netstandard2.0：4.6.1/4.6.2 是 netstandard2.0 的兼容坑区
+         （facade + bindingRedirect + 缺方法），精确钉宿主 TFM 最稳。
+         引用程序集由 Microsoft.NETFramework.ReferenceAssemblies 提供，构建机无需装 Developer Pack。
+         LangVersion/Nullable/ImplicitUsings 保留现代写法，源码里 net462 缺失的 API 用包或改写补齐。 -->
+    <TargetFramework>net462</TargetFramework>
     <LangVersion>preview</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
-    <!-- .NET 11 Runtime Async (V2): runtime-managed suspension/resumption instead of
-         compiler-generated state machines. The runtime libraries already use it. -->
-    <Features>$(Features);runtime-async=on</Features>
-  </PropertyGroup>
+
+  <!-- 引用程序集集中注入：库/测试/示例/基准四个工程都要，避免每台构建机装 .NET Framework Developer Pack。
+       CPM 版本见 Directory.Packages.props。 -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" PrivateAssets="all" />
+    <!-- net462 不自动引用这些框架程序集，显式补齐 -->
+    <Reference Include="System.ComponentModel.DataAnnotations" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
 
   <!-- NuGet 打包元数据里本仓独有的那三颗：版本号、README 挂哪一份册子、Tags 说什么。作者与许可内联在本文件上面那段。
-       版本口径五族共用一份：跟 .NET 主版本走（.NET 10 → 10.x），同批发布时对齐主版本；10.0.0 起发稳定档
-       （2026-11-09 首颗上 NuGet），不再是预发布序列。破坏性改动升次版本号，缺陷修复升修订号。
-       每重打一次包必升一颗：同版本号不同内容的两颗包，消费方全局缓存里那颗会压住新打的 —— 还原照样绿，
-       拿到的却是旧二进制（2026-10-10 在应用侧实测过这一格）。版本号改了就同步 CHANGELOG.md 那一节的标题。 -->
+        版本口径：legacy 线另起 4.x，不跟主分支的 10.x 混发；同版本号不同内容的两颗包会被消费方全局缓存压住，
+        所以每重打一次包必升一颗，版本号改了就同步 CHANGELOG.md 那一节的标题。 -->
   <PropertyGroup>
-    <!-- 10.2.2：模板渲染流式化（10 万行 ~987ms→~259ms）、.NET 11 Runtime Async、热路径降分配，
-         含 10.2.1 未上架的 OPC 修复；按家规升修订号。 -->
-    <Version>10.2.2</Version>
+    <!-- 4.0.0：net462 兼容档首包。源码按 net462 口径改写，API 主面保持一致。 -->
+    <Version>4.0.0</Version>
     <PackageReadmeFile>quickexcel-usage.md</PackageReadmeFile>
-    <PackageTags>excel;xlsx;spreadsheet;import;export</PackageTags>
+    <PackageTags>excel;xlsx;spreadsheet;import;export;net462;netframework</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

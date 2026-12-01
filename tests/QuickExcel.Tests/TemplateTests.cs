@@ -71,8 +71,9 @@ public class TemplateTests : IDisposable
         var tpl = MakeBasicTemplate();
         using (var zip = ZipFile.Open(tpl, ZipArchiveMode.Update))
         {
-            await using var entry = zip.CreateEntry("xl/worksheets/_rels/sheet1.xml.rels").Open();
-            await entry.WriteAsync(new byte[] { 0xEF, 0xBB, 0xBF, 0x0D, 0x0A });
+            using var entry = zip.CreateEntry("xl/worksheets/_rels/sheet1.xml.rels").Open();
+            var bom = new byte[] { 0xEF, 0xBB, 0xBF, 0x0D, 0x0A };
+            await entry.WriteAsync(bom, 0, bom.Length);
         }
 
         var outp = TempPath("empty_rels.xlsx");

@@ -18,8 +18,7 @@ internal static class DisplayFormatter
             case ExcelImage: return string.Empty;
             case DateTime dt: return dt.ToString(format ?? "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             case DateTimeOffset dto: return dto.ToString(format ?? "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-            case DateOnly d: return d.ToString(format ?? "yyyy-MM-dd", CultureInfo.InvariantCulture);
-            case TimeOnly t: return t.ToString(format ?? "HH:mm:ss", CultureInfo.InvariantCulture);
+            // net462 没有 DateOnly / TimeOnly（.NET 6+ 类型），对应分支在 legacy 线不适用。
             case TimeSpan ts: return format is null ? ts.ToString("c", CultureInfo.InvariantCulture)
                                                      : ts.ToString(format, CultureInfo.InvariantCulture);
             case float f: return f.ToString(format ?? "G9", CultureInfo.InvariantCulture);

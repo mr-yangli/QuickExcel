@@ -145,11 +145,11 @@ internal sealed class StylesReader
         }
         string s = sb.ToString();
         // date: y, d present, or m alongside them; time: h/s, or m between h and s
-        bool hasY = s.Contains('y');
-        bool hasD = s.Contains('d');
-        bool hasH = s.Contains('h');
-        bool hasS = s.Contains('s');
-        bool hasM = s.Contains('m');
+        bool hasY = s.IndexOf('y') >= 0;
+        bool hasD = s.IndexOf('d') >= 0;
+        bool hasH = s.IndexOf('h') >= 0;
+        bool hasS = s.IndexOf('s') >= 0;
+        bool hasM = s.IndexOf('m') >= 0;
         return (hasY || hasD) || (hasH || hasS) || (hasM && (hasH || hasS || hasY || hasD));
     }
 

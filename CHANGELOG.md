@@ -8,6 +8,19 @@ QuickExcel 各版本的变更，倒序排列（最新在上）。
 > - 分档为 新增 / 变更 / 修复 / 移除；标 **破坏性** 的改动，消费方升级时要动代码。
 > - 版本日期取该版本在 NuGet 上可还原之日，不是提交日。
 
+## 4.0.0 — 待发布（legacy/net462 分支）
+
+本分支独立服务于 .NET Framework 4.6.2，包名 `QuickExcel.Legacy`，与主分支 `QuickExcel` 10.x 并存、互不覆盖。
+
+### 新增
+
+- **net462 兼容档**：TFM 从 `net10.0;net11.0` 改为 `net462`，精确钉宿主版本；不走 netstandard2.0（4.6.1/4.6.2 是 netstandard2.0 的兼容坑区，facade / bindingRedirect / 缺方法）。引用程序集由 `Microsoft.NETFramework.ReferenceAssemblies` 提供，构建机不必安装 Developer Pack。
+- **BCL 补丁包**：`System.Memory`（Span/Memory/Index/Range）、`Microsoft.Bcl.AsyncInterfaces`（IAsyncDisposable）、`System.Threading.Tasks.Extensions`（ValueTask）仅在库工程引用；业务依赖仍保持"零依赖"纪律。
+
+### 变更
+
+- 源码按 net462 口径改写：移除 `required`/`init`，`ZipArchive.CreateAsync` 等现代静态异步 API 换回等价同步构造，其余保持 API 主面一致。
+
 ## 10.2.2 — 2026-11-30
 
 ### 新增

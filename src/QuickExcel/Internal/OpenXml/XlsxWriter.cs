@@ -42,7 +42,7 @@ internal sealed class XlsxWriter
     public async Task WriteAsync(IEnumerable<SheetInput> sheets, CancellationToken ct)
     {
         var sheetList = sheets as IReadOnlyList<SheetInput> ?? sheets.ToList();
-        await using var zip = await ZipArchive.CreateAsync(_output, ZipArchiveMode.Create, leaveOpen: true, Encoding.UTF8, ct).ConfigureAwait(false);
+        using var zip = new ZipArchive(_output, ZipArchiveMode.Create, leaveOpen: true, Encoding.UTF8);
 
         // OPC（ECMA-376 Part 2）要求 [Content_Types].xml 是包内第一个条目。
         // 表数量/绘图/共享字符串/媒体扩展在表列表确定后即可全部判定，因此头部条目可以前置。
@@ -85,8 +85,8 @@ internal sealed class XlsxWriter
         // while a prior entry stream is still open, so all drawing/rels parts are written after this block.
         {
             var entry = zip.CreateEntry(partName, _options.CompressionLevel);
-            await using var entryStream = await entry.OpenAsync(ct).ConfigureAwait(false);
-            await using var sw = new StreamWriter(entryStream, new UTF8Encoding(false), _options.BufferSize);
+            using var entryStream = entry.Open();
+            using var sw = new StreamWriter(entryStream, new UTF8Encoding(false), _options.BufferSize);
 
             await sw.WriteAsync("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>").ConfigureAwait(false);
             await sw.WriteAsync("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">").ConfigureAwait(false);
@@ -150,7 +150,7 @@ internal sealed class XlsxWriter
             // 绘图部件始终存在（无锚点时为空 wsDr，合法）：让 [Content_Types].xml 可以前置判定。
             await sw.WriteAsync("<drawing r:id=\"rId1\"/>").ConfigureAwait(false);
             await sw.WriteAsync("</worksheet>").ConfigureAwait(false);
-            await sw.FlushAsync(ct).ConfigureAwait(false);
+            await sw.FlushAsync().ConfigureAwait(false);
         } // worksheet entry closed here
 
         // 绘图 XML 与 sheet→drawing 关系文件（空锚点时为合法空 wsDr）。
@@ -378,17 +378,17 @@ internal sealed class XlsxWriter
     private static async Task WriteStringEntryAsync(ZipArchive zip, string partName, string content, CancellationToken ct)
     {
         var entry = zip.CreateEntry(partName, CompressionLevel.Fastest);
-        await using var s = await entry.OpenAsync(ct).ConfigureAwait(false);
-        await using var sw = new StreamWriter(s, new UTF8Encoding(false));
-        await sw.WriteAsync(content.AsMemory(), ct).ConfigureAwait(false);
-        await sw.FlushAsync(ct).ConfigureAwait(false);
+        using var s = entry.Open();
+        using var sw = new StreamWriter(s, new UTF8Encoding(false));
+        await sw.WriteAsync(content).ConfigureAwait(false);
+        await sw.FlushAsync().ConfigureAwait(false);
     }
 
     private static async Task WriteBinaryEntryAsync(ZipArchive zip, string partName, byte[] data, CancellationToken ct)
     {
         var entry = zip.CreateEntry(partName, CompressionLevel.NoCompression);
-        await using var s = await entry.OpenAsync(ct).ConfigureAwait(false);
-        await s.WriteAsync(data.AsMemory(), ct).ConfigureAwait(false);
+        using var s = entry.Open();
+        await s.WriteAsync(data, 0, data.Length, ct).ConfigureAwait(false);
     }
 }
 
