@@ -8,6 +8,12 @@ QuickExcel 各版本的变更，倒序排列（最新在上）。
 > - 分档为 新增 / 变更 / 修复 / 移除；标 **破坏性** 的改动，消费方升级时要动代码。
 > - 版本日期取该版本在 NuGet 上可还原之日，不是提交日。
 
+## 4.0.3 — 待发布（legacy/net462 分支）
+
+### 变更
+
+- **文档全面改为 legacy 口径**：`README.md` 与包内 README（`docs/quickexcel-usage.md`）改用 `QuickExcel.Legacy` 4.0.2+ 安装命令、标明 `net462` 精确目标与仅剩的两个 BCL 依赖、补充 `packages.config` 手动装依赖提示、移除 `DateOnly`/`TimeOnly` 与异步内部同步 I/O 的差异说明、性能表换成 net462 实测 BDN 数据。纯文档更新，代码与 4.0.2 一致。
+
 ## 4.0.2 — 2026-12-01（legacy/net462 分支）
 
 ### 修复

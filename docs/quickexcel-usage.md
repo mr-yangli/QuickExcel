@@ -1,23 +1,34 @@
-# QuickExcel 使用文档
+# QuickExcel.Legacy 使用文档（.NET Framework 4.6.2）
 
-**QuickExcel** 是一个面向 .NET 10 / .NET 11 的高性能 Excel（`.xlsx`）导入导出库：**零第三方依赖**、全程流式读写（内存占用与行数无关）、内置 DataAnnotations 数据验证、单元格图片导入导出与模板填充。本文件同时也是 NuGet 包内 README。
+**QuickExcel.Legacy** 是 QuickExcel 的 `legacy/net462` 分支产物：面向 **.NET Framework 4.6.2** 的高性能 Excel（`.xlsx`）导入导出库，全程流式读写（内存占用与行数无关）、内置 DataAnnotations 数据验证、单元格图片导入导出与模板填充。本文件同时也是 NuGet 包内 README。
 
 > ① 只支持 `.xlsx`（OOXML），不支持老的 `.xls` 二进制格式与 CSV。
-> ② 目标框架 `net10.0` / `net11.0`（单包双目标，按宿主框架自动还原）。
+> ② 目标框架精确钉 `net462`，不走 netstandard2.0（4.6.1/4.6.2 是 netstandard2.0 的兼容坑区）。现代 .NET（net10/net11）请用主分支包 `QuickExcel`（10.x）。
+> ③ 命名空间不变，仍是 `QuickExcel`，一行 `using QuickExcel;` 就够。
 
 ## 安装
 
 ```bash
-dotnet add package QuickExcel
+dotnet add package QuickExcel.Legacy --version 4.0.2
 ```
 
-或在 csproj 中写死版本号（稳定档，`dotnet add package` 不带旗标即可）：
+或在 csproj 中写死版本号：
 
 ```xml
-<PackageReference Include="QuickExcel" Version="10.2.2" />
+<PackageReference Include="QuickExcel.Legacy" Version="4.0.2" />
 ```
 
-包零依赖（不牵入任何第三方库），命名空间为 `QuickExcel`，一行 `using QuickExcel;` 就够。刚推送的新版本若安装不到，先清本机 NuGet 缓存：`dotnet nuget locals http-cache --clear`。
+依赖只有两个 BCL 补丁包：`System.Memory 4.5.5`（提供 `Span` / `Memory` / 范围运算符）和 `System.ValueTuple 4.5.0`（命名元组），没有第三方业务依赖，也不再引用 `Microsoft.Bcl.AsyncInterfaces` / `System.Threading.Tasks.Extensions`——避免老项目里这两个包多版本共存时抛 `0x80131040`。
+
+> **老式 `packages.config` 项目**：NuGet 不会自动传递依赖，需要手动安装上面两个包；SDK 风格项目会自动传递。若用 `ExcelImage.Data.Span`，`System.Memory` 是必须的。
+
+若刚推送的新版本安装不到，先清本机 NuGet 缓存：`dotnet nuget locals http-cache --clear`。
+
+## 本分支与主分支的差异
+
+- **无 `DateOnly` / `TimeOnly`**：这两个是 .NET 6+ 类型，4.6.2 宿主无法使用，相关序列化分支已移除；日期统一走 `DateTime`。
+- **异步 API 保留但内部多为同步 I/O**：`ImportAsync` / `SaveAsAsync` / `SaveAsByTemplateAsync` 仍可照常 `await`，但 net462 的 `ZipArchive` 没有异步构造/收尾，内部 I/O 退化为同步，结果与同步版一致；`ExcelImage.FromFileAsync` 同步读盘，只在入口检查取消令牌。
+- 其余公开 API（方法签名、Options、Attribute）与主分支完全一致。
 
 ## 快速上手
 
@@ -34,7 +45,7 @@ Excel.SaveAs("orders.xlsx", orderList, new ExportOptions
 });
 
 byte[] bytes = Excel.GetAsByteArray(orderList);     // 内存产物（Web 下载用）
-await Excel.SaveAsAsync("orders.xlsx", orderList);  // 异步
+await Excel.SaveAsAsync("orders.xlsx", orderList);  // 异步 API（net462 内部为同步 I/O，见文首差异说明）
 ```
 
 `value` 支持五种数据源（见[支持的数据源](#支持的数据源)）；传 `List<ExcelSheet>` 即多 Sheet 导出。
@@ -112,7 +123,7 @@ Excel.SaveAsByTemplate("report.xlsx", "template.xlsx", new Dictionary<string, ob
 | --- | --- |
 | `Excel.SaveAs(string path, object value, ExportOptions? = null)` | 覆盖写文件；自动创建父目录 |
 | `Excel.SaveAs(Stream stream, object value, ExportOptions? = null)` | 写入流 |
-| `Excel.SaveAsAsync(string path, …)` / `SaveAsAsync(Stream, …)` | 异步版 |
+| `Excel.SaveAsAsync(string path, …)` / `SaveAsAsync(Stream, …)` | 异步 API（net462 内部同步 I/O） |
 | `Excel.GetAsByteArray(object value, ExportOptions? = null)` | 返回 `byte[]` |
 | `Excel.GetSheetNames(string path)` / `GetSheetNames(Stream)` | 列出工作表名 |
 
@@ -159,7 +170,7 @@ Excel.SaveAsByTemplate("report.xlsx", "template.xlsx", new Dictionary<string, ob
 | `null` / 空串 | 空单元格 |
 | `bool` | 原生布尔（1/0） |
 | 整数 / `decimal` / `float` / `double` | 数字（不变文化格式） |
-| `DateTime` / `DateOnly` / `TimeOnly` / `TimeSpan` | Excel 日期序列值 + 内置格式（午夜值按日期、其余按日期时间） |
+| `DateTime` / `TimeSpan` | Excel 日期序列值 + 内置格式（午夜值按日期、其余按日期时间）；4.6.2 无 `DateOnly` / `TimeOnly` |
 | `Guid` / `Uri` / 枚举（写名）/ 其他对象 | 文本 |
 | `byte[]` | **Base64 文本**——要内嵌为图片请标 `[ExcelImage]` 或改用 `ExcelImage` 类型 |
 | `ExcelImage` | 空单元格 + 浮动图片 |
@@ -173,7 +184,7 @@ Excel.SaveAsByTemplate("report.xlsx", "template.xlsx", new Dictionary<string, ob
 | `Excel.Query(path, useHeaderRow = true, ImportOptions?)` | **流式动态行**：`IEnumerable<IDictionary<string, object?>>`，不验证、不建类型；`useHeaderRow=false` 时键为列字母 `"A"/"B"/…` |
 | `Excel.Query<T>(path, ImportOptions?)` | **流式强类型**：懒枚举，边读边转；转换失败该成员落默认值、不报错 |
 | `Excel.Import<T>(path, ImportOptions?)` | **完整导入 + DataAnnotations 验证**：返回 `ImportResult<T>` |
-| `Excel.ImportAsync<T>(…)` | 异步版 |
+| `Excel.ImportAsync<T>(…)` | 异步 API（net462 内部同步 I/O） |
 | `Excel.ImportAll<T>(path, ImportOptions?)` / `ImportAllAsync<T>(…)` | **一次导入全部工作表**：`Dictionary<string, ImportResult<T>>`，键为表名（大小写不敏感）；另有 Stream 重载 |
 | `Excel.ImportByTemplate<T>(dataPath, templatePath, …)` | 表头以模板文件为准（取模板 `HeaderRowIndex` 行） |
 
@@ -211,7 +222,7 @@ Excel.SaveAsByTemplate("report.xlsx", "template.xlsx", new Dictionary<string, ob
 ### 类型转换规则（导入）
 
 - 整数：不变文化解析，容忍 `"1,234"` 与 `"1234.0"`；布尔文本 `true/1/yes/y` 与 `false/0/no/n`（大小写不敏感）
-- `DateTime`：数字 → OADate；否则先 `TryParse`（当前文化 → 不变文化），再尝试常见格式（`yyyy-MM-dd`、`yyyy/MM/dd`、`yyyy-MM-dd HH:mm:ss` 等）；`DateOnly` / `DateTimeOffset` 由同一结果派生
+- `DateTime`：数字 → OADate；否则先 `TryParse`（当前文化 → 不变文化），再尝试常见格式（`yyyy-MM-dd`、`yyyy/MM/dd`、`yyyy-MM-dd HH:mm:ss` 等）；`DateTimeOffset` 由同一结果派生（4.6.2 无 `DateOnly`）
 - 枚举：按名大小写不敏感解析；`Guid` / `Uri` 直接解析
 - 图片目标（`ExcelImage` / `byte[]`）：接受图片对象、字节数组或 Base64 文本
 - 失败 → `Conversion` 错误（`Import<T>` 报告；`Query<T>` 落默认值）
@@ -232,7 +243,7 @@ Excel.SaveAs("photos.xlsx", photos);           // 导出：浮动图片锚定到
 var back = Excel.Import<Photo>("photos.xlsx"); // 导入：按锚点坐标回填 ExcelImage
 ```
 
-- `ExcelImage`：`FromFile` / `FromFileAsync` / `FromStream` / `FromStreamAsync`，支持 `byte[]` 隐式转换；格式按魔数识别（PNG/JPEG/GIF/BMP/EMF/WMF/TIFF），尺寸从头解析，识别不出时用 `[ExcelImage(Width, Height)]`
+- `ExcelImage`：`FromFile` / `FromFileAsync` / `FromStream` / `FromStreamAsync`，支持 `byte[]` 隐式转换；格式按魔数识别（PNG/JPEG/GIF/BMP/EMF/WMF/TIFF），尺寸从头解析，识别不出时用 `[ExcelImage(Width, Height)]`。4.6.2 下 `FromFileAsync` 为同步读盘 + 入口检查取消令牌，不能中途取消读取
 - 导入兼容 WPS 的 `=DISPIMG()` 单元格图片（读取 `xl/cellimages.xml`）
 - `AutoFitRow = true`（默认）自动加高图片所在行
 
@@ -245,7 +256,7 @@ var back = Excel.Import<Photo>("photos.xlsx"); // 导入：按锚点坐标回填
 | `Excel.SaveAsByTemplate(outputPath, templatePath, value, TemplateOptions?)` | 磁盘进出 |
 | `Excel.SaveAsByTemplate(Stream output, Stream template, …)` | 流进出（模板流不可寻址会先缓冲） |
 | `Excel.SaveAsByTemplate(Stream output, string templatePath, …)` | 模板来自文件，产物写流 |
-| `Excel.SaveAsByTemplateAsync(…)`（路径版 / 流版） | 异步版 |
+| `Excel.SaveAsByTemplateAsync(…)`（路径版 / 流版） | 异步 API（net462 内部同步 I/O） |
 | `Excel.GetAsByteArrayByTemplate(templatePath, value, TemplateOptions?)` | 内存产物 |
 | `Excel.ImportByTemplate<T>(dataPath, templatePath, ImportOptions?)` | 表头取自模板 |
 
@@ -257,7 +268,7 @@ var back = Excel.Import<Photo>("photos.xlsx"); // 导入：按锚点坐标回填
 | --- | --- | --- |
 | `SheetName` | `null` | null = 第一个工作表 |
 | `DateTimeFormat` | `"yyyy-MM-dd HH:mm:ss"` | 日期转文本格式；特殊值 `"serial"` 写 Excel 原生日期序列（保留真日期类型） |
-| `DateOnlyFormat` | `"yyyy-MM-dd"` | `DateOnly` 转文本格式 |
+| `DateOnlyFormat` | `"yyyy-MM-dd"` | 为与主分支 API 兼容保留；4.6.2 无 `DateOnly`，实际不生效 |
 
 ### 语法细节
 
@@ -267,14 +278,15 @@ var back = Excel.Import<Photo>("photos.xlsx"); // 导入：按锚点坐标回填
 
 ## 性能
 
-100,000 行 × 7 列（家用 x64，Release）：
+100,000 行 × 7 列，BenchmarkDotNet 0.13.12 / MediumRun，宿主 .NET Framework 4.8（net462 程序集向前兼容运行）：
 
-| 场景 | QuickExcel | MiniExcel |
+| 场景 | QuickExcel.Legacy | MiniExcel |
 |---|---|---|
-| 导出 | **366 ms / 101 MB 分配** | 662 ms / 243 MB |
-| 流式类型化导入（`Query<T>`） | **600 ms / 143 MB** | 1,522 ms / 483 MB |
+| 导出（Sync / Async） | **411.7 / 418.9 ms，214.8 MB 分配** | 619.9 ms，499.5 MB |
+| 流式类型化导入（`Query<T>`） | **769.5 ms，141.1 MB** | 1,704.6 ms，1,609.3 MB |
+| 模板填充（Sync / Async） | **459.3 / 470.5 ms，151.7 MB** | 2,074.6 ms，1,086.0 MB |
 
-复现：`dotnet run -c Release --project excel/benchmarks/QuickExcel.Benchmarks`
+复现：在 `legacy/net462` 分支执行 `dotnet run -c Release --project benchmarks/QuickExcel.Benchmarks`。
 
 ## 边界与常见问题
 

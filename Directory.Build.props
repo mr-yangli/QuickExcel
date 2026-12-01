@@ -36,9 +36,9 @@
         版本口径：legacy 线另起 4.x，不跟主分支的 10.x 混发；同版本号不同内容的两颗包会被消费方全局缓存压住，
         所以每重打一次包必升一颗，版本号改了就同步 CHANGELOG.md 那一节的标题。 -->
   <PropertyGroup>
-    <!-- 4.0.2：移除 Microsoft.Bcl.AsyncInterfaces / System.Threading.Tasks.Extensions 依赖，
-         源码改用 IDisposable + Task，规避 4.6.2 老项目里这两个包多版本共存导致的 0x80131040。 -->
-    <Version>4.0.2</Version>
+    <!-- 4.0.3：包内 README/仓库文档全面改为 legacy 口径（包名、版本、net462、依赖、
+         DateOnly/TimeOnly 差异、异步说明、BDN 实测数据）；4.0.2 是上一档。 -->
+    <Version>4.0.3</Version>
     <PackageReadmeFile>quickexcel-usage.md</PackageReadmeFile>
     <PackageTags>excel;xlsx;spreadsheet;import;export;net462;netframework</PackageTags>
   </PropertyGroup>
