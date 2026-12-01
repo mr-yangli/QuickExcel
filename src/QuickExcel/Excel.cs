@@ -358,7 +358,7 @@ public static class Excel
     private static async Task<IReadOnlyList<string>> GetSheetNamesAsync(Stream stream, CancellationToken ct)
     {
         stream.Position = 0;
-        await using var pkg = await XlsxPackageReader.OpenAsync(stream, ct).ConfigureAwait(false);
+        using var pkg = await XlsxPackageReader.OpenAsync(stream, ct).ConfigureAwait(false);
         return pkg.Sheets.Select(s => s.Name).ToList();
     }
 
@@ -371,7 +371,7 @@ public static class Excel
         return new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.Asynchronous | FileOptions.SequentialScan);
     }
 
-    private static async ValueTask<Stream> EnsureSeekableAsync(Stream stream, CancellationToken ct)
+    private static async Task<Stream> EnsureSeekableAsync(Stream stream, CancellationToken ct)
     {
         if (stream.CanSeek) return stream;
         var ms = new MemoryStream();

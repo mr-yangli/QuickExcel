@@ -8,6 +8,12 @@ QuickExcel 各版本的变更，倒序排列（最新在上）。
 > - 分档为 新增 / 变更 / 修复 / 移除；标 **破坏性** 的改动，消费方升级时要动代码。
 > - 版本日期取该版本在 NuGet 上可还原之日，不是提交日。
 
+## 4.0.2 — 2026-12-01（legacy/net462 分支）
+
+### 修复
+
+- **移除异步补丁包依赖**：不再引用 `Microsoft.Bcl.AsyncInterfaces` / `System.Threading.Tasks.Extensions`；库内所有 `IAsyncDisposable` / `await using` / `ValueTask` 改为 `IDisposable` / `using` / `Task`。修复消费方项目同时存在该包 1.x/9.x/11.x 等其他版本时，4.6.2 不做程序集版本统一而抛 `0x80131040`（"找到的程序集清单定义与程序集引用不匹配"）的问题。包依赖仅剩 `System.Memory` 与 `System.ValueTuple`。
+
 ## 4.0.1 — 2026-12-01（legacy/net462 分支）
 
 > 4.0.0 首推后 nuget.org 索引/验证延迟约 20 分钟，误判为未放出，期间按家规升修订号重发；4.0.1 修正了包内 repository commit（指向本分支提交），两档均已 Listed，消费方默认取最新 4.0.1。

@@ -41,8 +41,8 @@ internal static class ExcelImporter
 
     private static async Task<Dictionary<int, string>> ReadTemplateHeadersAsync(Stream template, ImportOptions options, CancellationToken ct)
     {
-        await using var pkg = await XlsxPackageReader.OpenAsync(template, ct).ConfigureAwait(false);
-        await using var ws = await pkg.ReadSheetAsync(options, ct).ConfigureAwait(false);
+        using var pkg = await XlsxPackageReader.OpenAsync(template, ct).ConfigureAwait(false);
+        using var ws = await pkg.ReadSheetAsync(options, ct).ConfigureAwait(false);
         int targetRow = options.HeaderRowIndex + 1;
         if (!await ws.ReadAsync(ct).ConfigureAwait(false))
             throw new InvalidDataException("Template sheet is empty.");
@@ -63,8 +63,8 @@ internal static class ExcelImporter
 
         try
         {
-            await using var pkg = await XlsxPackageReader.OpenAsync(stream, ct).ConfigureAwait(false);
-            await using var ws = await pkg.ReadSheetAsync(options, ct).ConfigureAwait(false);
+            using var pkg = await XlsxPackageReader.OpenAsync(stream, ct).ConfigureAwait(false);
+            using var ws = await pkg.ReadSheetAsync(options, ct).ConfigureAwait(false);
 
             // 1. Header row (advance to HeaderRowIndex)
             int targetRow = options.HeaderRowIndex + 1;

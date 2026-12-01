@@ -25,7 +25,7 @@ internal static class TemplateEngine
     {
         if (value is null) throw new ArgumentNullException(nameof(value));
 
-        await using var pkg = await XlsxPackageReader.OpenAsync(templateStream, ct).ConfigureAwait(false);
+        using var pkg = await XlsxPackageReader.OpenAsync(templateStream, ct).ConfigureAwait(false);
         var sheetInfo = pkg.ResolveSheet(options.SheetName);
         string sheetPart = sheetInfo.PartPath;
         string[] sst = pkg.SharedStrings;

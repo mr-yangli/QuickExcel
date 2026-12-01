@@ -12,12 +12,12 @@
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
-  <!-- net462 缺失的 BCL 补丁：System.Memory 提供 Span/Memory/Index/Range，
-       Bcl.AsyncInterfaces 提供 IAsyncDisposable，Tasks.Extensions 提供 ValueTask。 -->
+  <!-- net462 缺失的 BCL 补丁：只保留 System.Memory（Span/Memory/Index/Range）与 System.ValueTuple（命名元组）。
+       刻意不引用 Microsoft.Bcl.AsyncInterfaces / System.Threading.Tasks.Extensions：
+       老项目常自带这两个包的其他版本（如 9.x/11.x），net462 不做程序集版本统一，
+       会抛 0x80131040。库内已改用 IDisposable + Task，从根上避开绑定冲突。 -->
   <ItemGroup>
     <PackageReference Include="System.Memory" />
-    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" />
-    <PackageReference Include="System.Threading.Tasks.Extensions" />
     <PackageReference Include="System.ValueTuple" />
   </ItemGroup>
 

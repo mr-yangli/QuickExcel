@@ -11,7 +11,7 @@ internal sealed record WorksheetInfo(string Name, string PartPath, string SheetI
 /// must be random-accessible (sharedStrings, styles) up front, then streams each sheet with an
 /// <see cref="XmlReader"/> so row memory stays O(width), not O(rows).
 /// </summary>
-internal sealed class XlsxPackageReader : IDisposable, IAsyncDisposable
+internal sealed class XlsxPackageReader : IDisposable
 {
     private readonly ZipArchive _zip;
     private readonly List<WorksheetInfo> _sheets = new();
@@ -276,5 +276,4 @@ internal sealed class XlsxPackageReader : IDisposable, IAsyncDisposable
 
     public void Dispose() => _zip.Dispose();
 
-    public async ValueTask DisposeAsync() => _zip.Dispose();
 }

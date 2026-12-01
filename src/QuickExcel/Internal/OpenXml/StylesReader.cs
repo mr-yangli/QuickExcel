@@ -79,7 +79,7 @@ internal sealed class StylesReader
         return new StylesReader(xfIds.ToArray(), flags);
     }
 
-    public static async ValueTask<StylesReader> ParseAsync(Stream stylesPart, CancellationToken ct)
+    public static async Task<StylesReader> ParseAsync(Stream stylesPart, CancellationToken ct)
     {
         using var owned = stylesPart;
         if (owned is MemoryStream ms && ms.Length == 0) return Empty;

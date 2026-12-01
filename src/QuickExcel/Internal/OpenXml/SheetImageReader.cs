@@ -107,7 +107,7 @@ internal sealed class SheetImageReader
         return result;
     }
 
-    private async ValueTask<ExcelImage?> LoadImageAsync(string mediaPath, CancellationToken ct)
+    private async Task<ExcelImage?> LoadImageAsync(string mediaPath, CancellationToken ct)
     {
         var entry = _zip.GetEntry(mediaPath);
         if (entry is null) return null;

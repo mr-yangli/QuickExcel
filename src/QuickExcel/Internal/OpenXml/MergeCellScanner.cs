@@ -31,7 +31,7 @@ internal static class MergeCellScanner
         return ranges;
     }
 
-    public static async ValueTask<List<MergeRange>?> ScanAsync(ZipArchiveEntry entry, CancellationToken ct)
+    public static async Task<List<MergeRange>?> ScanAsync(ZipArchiveEntry entry, CancellationToken ct)
     {
         List<MergeRange> ranges;
         using (var stream = entry.Open())
@@ -42,7 +42,7 @@ internal static class MergeCellScanner
         return ranges;
     }
 
-    private static async ValueTask<List<MergeRange>> ScanStreamAsync(Stream stream, CancellationToken ct)
+    private static async Task<List<MergeRange>> ScanStreamAsync(Stream stream, CancellationToken ct)
     {
         var list = new List<MergeRange>();
         byte[] buf = new byte[ChunkSize + Overlap];

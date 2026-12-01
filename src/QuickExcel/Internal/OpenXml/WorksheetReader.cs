@@ -41,7 +41,7 @@ internal sealed class ExcelRow
 /// Forward-only SAX reader over one worksheet's XML. Resolves shared strings, inline strings and
 /// style-based dates; unknown/empty cells are omitted. Exposes a single reusable <see cref="ExcelRow"/>.
 /// </summary>
-internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
+internal sealed class WorksheetReader : IDisposable
 {
     private readonly XmlReader _xml;
     private readonly string[] _shared;
@@ -117,7 +117,7 @@ internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
         return true;
     }
 
-    public async ValueTask<bool> ReadAsync(CancellationToken ct = default)
+    public async Task<bool> ReadAsync(CancellationToken ct = default)
     {
         while (await _xml.ReadAsync().ConfigureAwait(false))
         {
@@ -162,7 +162,7 @@ internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
         return true;
     }
 
-    private async ValueTask<object?> ReadCellValueAsync(string? type, int style, CancellationToken ct)
+    private async Task<object?> ReadCellValueAsync(string? type, int style, CancellationToken ct)
     {
         switch (type)
         {
@@ -198,7 +198,7 @@ internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
         }
     }
 
-    private async ValueTask<string?> ReadInlineStringAsync(CancellationToken ct)
+    private async Task<string?> ReadInlineStringAsync(CancellationToken ct)
     {
         var sb = _inlineBuilder;
         sb.Clear();
@@ -223,7 +223,7 @@ internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
         return sb.Length == 0 ? null : sb.ToString();
     }
 
-    private async ValueTask<string?> ReadValueTextAsync(CancellationToken ct)
+    private async Task<string?> ReadValueTextAsync(CancellationToken ct)
     {
         string? result = null;
         while (await _xml.ReadAsync().ConfigureAwait(false))
@@ -360,9 +360,5 @@ internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
 
     public void Dispose() => _xml.Dispose();
 
-    public ValueTask DisposeAsync()
-    {
-        _xml.Dispose();
-        return default;
-    }
+
 }
