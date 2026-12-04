@@ -70,13 +70,6 @@ internal static class ValueResolver
     public static bool IsEnumerableValue(object? value) =>
         value is not null and not string and not byte[] and IEnumerable;
 
-    public static List<object?> Materialize(object value)
-    {
-        var list = new List<object?>();
-        foreach (var item in (IEnumerable)value) list.Add(item);
-        return list;
-    }
-
     /// <summary>Invariant-culture display text for scalar replacement.</summary>
     public static string ToDisplay(object? value) => value switch
     {

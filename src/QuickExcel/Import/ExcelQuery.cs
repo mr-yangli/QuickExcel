@@ -20,7 +20,7 @@ internal static class ExcelQuery
         string[]? headers = null;
         if (useHeaderRow)
         {
-            if (!ws.Read()) yield break;
+            if (!HeaderRowReader.Read(ws, options.HeaderRowIndex)) yield break;
             int max = ws.Row.MaxColumn;
             headers = new string[max + 1];
             for (int c = 0; c <= max; c++)
@@ -72,7 +72,7 @@ internal static class ExcelQuery
         using var pkg = XlsxPackageReader.Open(stream);
         using var ws = pkg.ReadSheet(options);
 
-        if (!ws.Read()) yield break; // header row
+        if (!HeaderRowReader.Read(ws, options.HeaderRowIndex)) yield break; // header row
         var headersByColumn = new Dictionary<int, string>();
         foreach (var (col, val) in ws.Cells())
             if (val is string s && s.Trim().Length > 0)
@@ -121,12 +121,13 @@ internal static class ExcelQuery
             foreach (var (worksheetCol, metaIdx) in columnToMeta)
             {
                 ws.TryGet(worksheetCol, out object? cell);
+                ws.TryGetRawNumber(worksheetCol, out string? rawNumber);
                 var col = meta.Columns[metaIdx];
                 if (col.IsImage && cell is null or string && images is not null &&
                     images.TryGetValue((ws.RowNumber - 1, worksheetCol), out var img))
                     cell = img;
                 if (cell is string cs && col.AutoTrim) cell = cs.Trim();
-                if (ValueConverter.TryConvert(cell, col.MemberType, options.TrimStrings, out object? converted, out _))
+                if (ValueConverter.TryConvert(cell, col.MemberType, options.TrimStrings, out object? converted, out _, rawNumber))
                     col.Setter(instance, converted);
             }
             yield return (T)instance;

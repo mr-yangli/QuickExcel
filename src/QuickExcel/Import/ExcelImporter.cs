@@ -43,10 +43,8 @@ internal static class ExcelImporter
     {
         await using var pkg = await XlsxPackageReader.OpenAsync(template, ct).ConfigureAwait(false);
         await using var ws = await pkg.ReadSheetAsync(options, ct).ConfigureAwait(false);
-        int targetRow = options.HeaderRowIndex + 1;
-        if (!await ws.ReadAsync(ct).ConfigureAwait(false))
+        if (!await HeaderRowReader.ReadAsync(ws, options.HeaderRowIndex, ct).ConfigureAwait(false))
             throw new InvalidDataException("Template sheet is empty.");
-        while (ws.RowNumber < targetRow && await ws.ReadAsync(ct).ConfigureAwait(false)) { }
 
         var headers = new Dictionary<int, string>();
         foreach (var (col, val) in ws.Cells())
@@ -66,11 +64,9 @@ internal static class ExcelImporter
             await using var pkg = await XlsxPackageReader.OpenAsync(stream, ct).ConfigureAwait(false);
             await using var ws = await pkg.ReadSheetAsync(options, ct).ConfigureAwait(false);
 
-            // 1. Header row (advance to HeaderRowIndex)
-            int targetRow = options.HeaderRowIndex + 1;
-            if (!await ws.ReadAsync(ct).ConfigureAwait(false))
+            // 1. Header row (advance to HeaderRowIndex, or auto-detect the first non-empty row).
+            if (!await HeaderRowReader.ReadAsync(ws, options.HeaderRowIndex, ct).ConfigureAwait(false))
                 return result;
-            while (ws.RowNumber < targetRow && await ws.ReadAsync(ct).ConfigureAwait(false)) { }
 
             var headersByColumn = overrideHeaders ?? new Dictionary<int, string>();
             if (overrideHeaders is null)
@@ -153,6 +149,7 @@ internal static class ExcelImporter
                 foreach (var (worksheetCol, metaIdx) in columnToMeta)
                 {
                     ws.TryGet(worksheetCol, out object? cell);
+                    ws.TryGetRawNumber(worksheetCol, out string? rawNumber);
                     var col = meta.Columns[metaIdx];
 
                     // image columns float over the cell, not in it (or hide behind WPS DISPIMG text)
@@ -162,7 +159,7 @@ internal static class ExcelImporter
 
                     cell = PreprocessCell(cell, col);
 
-                    if (!ValueConverter.TryConvert(cell, col.MemberType, options.TrimStrings, out object? converted, out string? convErr))
+                    if (!ValueConverter.TryConvert(cell, col.MemberType, options.TrimStrings, out object? converted, out string? convErr, rawNumber))
                     {
                         if (validate)
                             rowErrors.Add(MakeError(rowNum, worksheetCol, col, convErr!, ImportErrorKind.Conversion));

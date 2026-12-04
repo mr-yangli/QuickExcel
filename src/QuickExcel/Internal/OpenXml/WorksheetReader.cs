@@ -11,6 +11,7 @@ namespace QuickExcel.Internal.OpenXml;
 internal sealed class ExcelRow
 {
     private Dictionary<int, object?> _cells = new();
+    private Dictionary<int, string> _rawNumbers = new();
     public int RowNumber { get; private set; }
     public int MaxColumn { get; private set; } = -1;
 
@@ -19,17 +20,23 @@ internal sealed class ExcelRow
         RowNumber = rowNum;
         MaxColumn = -1;
         if (_cells.Count > 0) _cells.Clear();
+        if (_rawNumbers.Count > 0) _rawNumbers.Clear();
     }
 
-    public void Set(int column, object? value)
+    public void Set(int column, object? value, string? rawNumber = null)
     {
         if (value is null) return;
         _cells[column] = value;
+        if (rawNumber is not null)
+            _rawNumbers[column] = rawNumber;
+        else
+            _rawNumbers.Remove(column);
         if (column > MaxColumn) MaxColumn = column;
     }
 
     public bool HasAny => _cells.Count > 0;
     public bool TryGet(int column, out object? value) => _cells.TryGetValue(column, out value);
+    public bool TryGetRawNumber(int column, out string? value) => _rawNumbers.TryGetValue(column, out value);
 
     public IEnumerable<KeyValuePair<int, object?>> Cells() => _cells;
 
@@ -50,7 +57,8 @@ internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
     private readonly System.Text.StringBuilder _inlineBuilder = new();
     private readonly List<MergeRange>? _merges;
     private int _mergePtr;
-    private readonly List<(int r0, int c0, int r1, int c1, object? value)> _openMerges = new();
+    private readonly List<(int r0, int c0, int r1, int c1, object? value, string? rawNumber)> _openMerges = new();
+    private string? _lastRawNumber;
 
     public WorksheetReader(XmlReader xml, string[] shared, StylesReader styles, List<MergeRange>? merges = null)
     {
@@ -69,6 +77,7 @@ internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
     public int RowNumber => _row.RowNumber;
     public bool HasAny => _row.HasAny;
     public bool TryGet(int column, out object? value) => _row.TryGet(column, out value);
+    public bool TryGetRawNumber(int column, out string? value) => _row.TryGetRawNumber(column, out value);
     public IEnumerable<KeyValuePair<int, object?>> Cells() => _row.Cells();
 
     /// <summary>Advance to the next row. Returns false at end of sheet.</summary>
@@ -111,7 +120,7 @@ internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
                 value = ReadCellValue(type, style);
 
             if (value is not null)
-                _row.Set(column, value);
+                _row.Set(column, value, _lastRawNumber);
         }
         ApplyMerges();
         return true;
@@ -156,7 +165,7 @@ internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
                 value = await ReadCellValueAsync(type, style, ct).ConfigureAwait(false);
 
             if (value is not null)
-                _row.Set(column, value);
+                _row.Set(column, value, _lastRawNumber);
         }
         ApplyMerges();
         return true;
@@ -164,6 +173,7 @@ internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
 
     private async ValueTask<object?> ReadCellValueAsync(string? type, int style, CancellationToken ct)
     {
+        _lastRawNumber = null;
         switch (type)
         {
             case "inlineStr":
@@ -189,6 +199,7 @@ internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
                 if (v is null || v.Length == 0) return null;
                 if (!double.TryParse(v, NumberStyles.Any, CultureInfo.InvariantCulture, out double d))
                     return v;
+                _lastRawNumber = v;
                 if (_styles.IsDateTimeStyle(style))
                 {
                     try { return DateTime.FromOADate(d); } catch { return d; }
@@ -255,26 +266,33 @@ internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
         {
             var m = _merges[_mergePtr++];
             object? topLeft = null;
-            if (rn == m.Row0) _row.TryGet(m.Col0, out topLeft);
-            if (topLeft is not null) _openMerges.Add((m.Row0, m.Col0, m.Row1, m.Col1, topLeft));
+            string? rawNumber = null;
+            if (rn == m.Row0)
+            {
+                _row.TryGet(m.Col0, out topLeft);
+                _row.TryGetRawNumber(m.Col0, out rawNumber);
+            }
+            if (topLeft is not null)
+                _openMerges.Add((m.Row0, m.Col0, m.Row1, m.Col1, topLeft, rawNumber));
         }
         if (_openMerges.Count == 0) return;
 
         for (int i = _openMerges.Count - 1; i >= 0; i--)
         {
-            var (r0, c0, r1, c1, value) = _openMerges[i];
+            var (r0, c0, r1, c1, value, rawNumber) = _openMerges[i];
             if (rn > r1) { _openMerges.RemoveAt(i); continue; }
             for (int c = c0; c <= c1; c++)
             {
                 if (rn == r0 && c == c0) continue;
                 if (_row.TryGet(c, out _)) continue; // cells only ever hold non-null values
-                _row.Set(c, value);
+                _row.Set(c, value, rawNumber);
             }
         }
     }
 
     private object? ReadCellValue(string? type, int style)
     {
+        _lastRawNumber = null;
         switch (type)
         {
             case "inlineStr":
@@ -300,6 +318,7 @@ internal sealed class WorksheetReader : IDisposable, IAsyncDisposable
                 if (v is null || v.Length == 0) return null;
                 if (!double.TryParse(v, NumberStyles.Any, CultureInfo.InvariantCulture, out double d))
                     return v; // non-numeric in a numeric cell -> keep text
+                _lastRawNumber = v;
                 if (_styles.IsDateTimeStyle(style))
                 {
                     try { return DateTime.FromOADate(d); } catch { return d; }

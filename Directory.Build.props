@@ -24,17 +24,22 @@
     <Features>$(Features);runtime-async=on</Features>
   </PropertyGroup>
 
-  <!-- NuGet 打包元数据里本仓独有的那三颗：版本号、README 挂哪一份册子、Tags 说什么。作者与许可内联在本文件上面那段。
-       版本口径五族共用一份：跟 .NET 主版本走（.NET 10 → 10.x），同批发布时对齐主版本；10.0.0 起发稳定档
-       （2026-11-09 首颗上 NuGet），不再是预发布序列。破坏性改动升次版本号，缺陷修复升修订号。
+  <!-- NuGet 打包元数据里本仓独有的那几颗：版本号、README 挂哪一份册子、Tags 说什么、Release Notes 写什么。
+       作者与许可内联在本文件上面那段。
+       版本口径五族共用一份：10.0.0 起发稳定档（2026-11-09 首颗上 NuGet），不再是预发布序列。
+       破坏性改动升主版本号，新增升次版本号（10.0.0 → 10.1.0），缺陷修复升修订号（与 CHANGELOG.md 的口径段一致）。
+       主版本号历史上取「跟 .NET 主版本走」的产品线约定，但只作参考不作约束：11.0.0 仍发 net10.0 + net11.0 双资产。
        每重打一次包必升一颗：同版本号不同内容的两颗包，消费方全局缓存里那颗会压住新打的 —— 还原照样绿，
-       拿到的却是旧二进制（2026-10-10 在应用侧实测过这一格）。版本号改了就同步 CHANGELOG.md 那一节的标题。 -->
+       拿到的却是旧二进制（2026-10-10 在应用侧实测过这一格）。版本号改了就同步 CHANGELOG.md 那一节的标题
+       与下面的 PackageReleaseNotes 版本锚（DocConsistencyTests 钉住三处一致）。 -->
   <PropertyGroup>
-    <!-- 10.2.2：模板渲染流式化（10 万行 ~987ms→~259ms）、.NET 11 Runtime Async、热路径降分配，
-         含 10.2.1 未上架的 OPC 修复；按家规升修订号。 -->
-    <Version>10.2.2</Version>
+    <!-- 11.0.0：全面审查后的修复批次（DataTable 导出、数字精度、表头口径、空值转换、整数溢出、
+         Duration 时间格式、模板导出内存收敛）。模板多行集合块的展开顺序按家规标 **破坏性** → 升主版本号。 -->
+    <Version>11.0.0</Version>
     <PackageReadmeFile>quickexcel-usage.md</PackageReadmeFile>
     <PackageTags>excel;xlsx;spreadsheet;import;export</PackageTags>
+    <!-- 摘要一句 + CHANGELOG 链接，不放整份 changelog（Quick.Redis 10.4.1 起同构）。 -->
+    <PackageReleaseNotes>11.0.0 审查修复批次：DataTable 导出恢复可用；数字按原文精确解析不再先经 double；Query/Query&lt;T&gt; 统一尊重 HeaderRowIndex；空白单元格转非可空值类型返回 default 不再崩；int 越界报告 Conversion 不再静默截断；TimeSpan/TimeOnly 走 [h]:mm:ss 时间格式不再回绕；模板导出改为临时文件流式落盘、多行集合块按项优先展开（破坏性顺序变化）。完整变更见 https://github.com/mr-yangli/QuickExcel/blob/main/CHANGELOG.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

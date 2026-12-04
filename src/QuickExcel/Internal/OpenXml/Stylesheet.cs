@@ -41,6 +41,9 @@ internal sealed class Stylesheet
         if (!string.IsNullOrEmpty(formatString))
             return GetOrAddCustomNumFmt(formatString!);
 
+        if (category == XlCellCategory.Duration)
+            return GetOrAddCustomNumFmt("[h]:mm:ss");
+
         return category switch
         {
             XlCellCategory.Date => NumFmtDateShort,

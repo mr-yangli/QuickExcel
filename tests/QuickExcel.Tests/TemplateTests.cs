@@ -71,8 +71,9 @@ public class TemplateTests : IDisposable
         var tpl = MakeBasicTemplate();
         using (var zip = ZipFile.Open(tpl, ZipArchiveMode.Update))
         {
-            await using var entry = zip.CreateEntry("xl/worksheets/_rels/sheet1.xml.rels").Open();
-            await entry.WriteAsync(new byte[] { 0xEF, 0xBB, 0xBF, 0x0D, 0x0A });
+            using var entry = zip.CreateEntry("xl/worksheets/_rels/sheet1.xml.rels").Open();
+            var bom = new byte[] { 0xEF, 0xBB, 0xBF, 0x0D, 0x0A };
+            await entry.WriteAsync(bom, 0, bom.Length);
         }
 
         var outp = TempPath("empty_rels.xlsx");
@@ -192,6 +193,77 @@ public class TemplateTests : IDisposable
         Assert.Equal(2, result.Data.Count);
         Assert.Equal("张三", result.Data[0].Name);
         Assert.Equal(9000m, result.Data[1].Salary);
+    }
+
+    [Fact]
+    public void MultiRow_Collection_Block_Enumerates_Source_Once()
+    {
+        var tplRows = new List<Dictionary<string, object?>>
+        {
+            new() { ["A"] = "{{items.Id}}/{{items.Name}}" },
+            new() { ["A"] = "{{items.Salary}}" },
+        };
+        var tpl = TempPath("single_pass_template.xlsx");
+        Excel.SaveAs(tpl, tplRows, new ExportOptions { PrintHeader = false });
+
+        var outp = TempPath("single_pass_out.xlsx");
+        var items = new SinglePassEnumerable<Item>(new[]
+        {
+            new Item { Id = 1, Name = "A", Salary = 10m },
+            new Item { Id = 2, Name = "B", Salary = 20m },
+        });
+        Excel.SaveAsByTemplate(outp, tpl, new Dictionary<string, object?> { ["items"] = items });
+
+        var rows = Excel.Query(outp, useHeaderRow: false).ToList();
+        Assert.Equal(new[] { "1/A", "10", "2/B", "20" }, rows.Select(r => r["A"]?.ToString()));
+    }
+
+    [Fact]
+    public async Task Template_Export_Stops_Rendering_After_Cancellation()
+    {
+        var tplRows = new List<Dictionary<string, object?>>
+        {
+            new() { ["A"] = "{{items.Id}}" },
+        };
+        var tpl = TempPath("cancel_template.xlsx");
+        Excel.SaveAs(tpl, tplRows, new ExportOptions { PrintHeader = false });
+
+        using var cts = new CancellationTokenSource();
+        int reads = 0;
+        var items = new[] { new CancelOnRead(() => { reads++; cts.Cancel(); }), new CancelOnRead(() => { reads++; cts.Cancel(); }) };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            Excel.SaveAsByTemplateAsync(TempPath("cancel_out.xlsx"), tpl,
+                new Dictionary<string, object?> { ["items"] = items }, ct: cts.Token));
+
+        Assert.Equal(1, reads);
+    }
+
+    private sealed class CancelOnRead(Action onRead)
+    {
+        public int Id
+        {
+            get
+            {
+                onRead();
+                return 1;
+            }
+        }
+    }
+
+    private sealed class SinglePassEnumerable<T>(IEnumerable<T> source) : IEnumerable<T>
+    {
+        private bool _enumerated;
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            if (_enumerated)
+                throw new InvalidOperationException("source was enumerated more than once");
+            _enumerated = true;
+            return source.GetEnumerator();
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     [Fact]

@@ -45,6 +45,9 @@ internal static class SheetBuilder
 
     private static SheetInput FromRows(object rows, string sheetName)
     {
+        if (rows is System.Data.DataTable dataTable)
+            return FromDataTable(dataTable, sheetName);
+
         if (rows is not IEnumerable seq)
             throw new ArgumentException($"Export value must be a sequence (or {nameof(ExcelSheet)}).");
 

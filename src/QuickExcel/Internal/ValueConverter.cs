@@ -9,22 +9,18 @@ namespace QuickExcel.Internal;
 /// </summary>
 internal static class ValueConverter
 {
-    public static bool TryConvert(object? raw, Type target, bool trim, out object? value, out string? error)
+    public static bool TryConvert(object? raw, Type target, bool trim, out object? value, out string? error, string? rawNumber = null)
     {
         value = null;
         error = null;
 
         var underlying = Nullable.GetUnderlyingType(target) ?? target;
-        bool isNullable = underlying != target || !target.IsValueType;
 
         if (raw is null)
         {
-            if (isNullable || underlying.IsValueType && Nullable.GetUnderlyingType(target) is not null)
-            {
-                value = underlying.IsValueType && Nullable.GetUnderlyingType(target) is null ? default : null;
-                return true;
-            }
-            value = null;
+            value = underlying.IsValueType && Nullable.GetUnderlyingType(target) is null
+                ? Activator.CreateInstance(underlying)
+                : null;
             return true; // required-ness is enforced by validation, not conversion
         }
 
@@ -50,11 +46,13 @@ internal static class ValueConverter
 
         if (underlying == typeof(string))
         {
-            string s = raw switch
-            {
-                double d => FormatNumber(d),
-                _ => raw.ToString() ?? string.Empty
-            };
+            string s = raw is double && rawNumber is not null
+                ? rawNumber
+                : raw switch
+                {
+                    double d => FormatNumber(d),
+                    _ => raw.ToString() ?? string.Empty
+                };
             value = trim ? s.Trim() : s;
             return true;
         }
@@ -65,6 +63,9 @@ internal static class ValueConverter
             value = raw;
             return true;
         }
+
+        if (rawNumber is not null && TryConvertRawNumber(rawNumber, underlying, out value))
+            return true;
 
         // Numeric fast path: the SAX reader produces double for every numeric cell, so an
         // int/decimal/long column would otherwise pay a double -> string -> Parse round trip
@@ -143,8 +144,28 @@ internal static class ValueConverter
             }
             if (underlying == typeof(TimeSpan))
             {
+                if (rawNumber is not null
+                    && double.TryParse(rawNumber, NumberStyles.Any, CultureInfo.InvariantCulture, out double rawSerial))
+                {
+                    value = TimeSpan.FromDays(rawSerial);
+                    return true;
+                }
+
                 if (raw is double serial) { value = TimeSpan.FromDays(serial); return true; }
                 value = TimeSpan.Parse(text, CultureInfo.InvariantCulture);
+                return true;
+            }
+            if (underlying == typeof(TimeOnly))
+            {
+                if (rawNumber is not null
+                    && double.TryParse(rawNumber, NumberStyles.Any, CultureInfo.InvariantCulture, out double rawSerial))
+                {
+                    value = TimeOnly.FromTimeSpan(TimeSpan.FromDays(rawSerial));
+                    return true;
+                }
+
+                if (raw is double serial) { value = TimeOnly.FromTimeSpan(TimeSpan.FromDays(serial)); return true; }
+                value = TimeOnly.Parse(text, CultureInfo.InvariantCulture);
                 return true;
             }
             if (underlying == typeof(Uri)) { value = new Uri(text, UriKind.RelativeOrAbsolute); return true; }
@@ -160,11 +181,78 @@ internal static class ValueConverter
         }
     }
 
+    private static bool TryConvertRawNumber(string text, Type target, out object? value)
+    {
+        value = null;
+        const NumberStyles style = NumberStyles.Any;
+
+        if (target == typeof(decimal))
+        {
+            if (decimal.TryParse(text, style, CultureInfo.InvariantCulture, out decimal d))
+            {
+                value = d;
+                return true;
+            }
+
+            return false;
+        }
+
+        if (target == typeof(float))
+        {
+            if (float.TryParse(text, style, CultureInfo.InvariantCulture, out float f))
+            {
+                value = f;
+                return true;
+            }
+
+            return false;
+        }
+
+        if (target == typeof(double))
+        {
+            if (double.TryParse(text, style, CultureInfo.InvariantCulture, out double d))
+            {
+                value = d;
+                return true;
+            }
+
+            return false;
+        }
+
+        if (!decimal.TryParse(text, style, CultureInfo.InvariantCulture, out decimal number)
+            || number != decimal.Truncate(number))
+            return false;
+
+        try
+        {
+            switch (target)
+            {
+                case Type intType when intType == typeof(int): value = checked((int)number); return true;
+                case Type longType when longType == typeof(long): value = checked((long)number); return true;
+                case Type shortType when shortType == typeof(short): value = checked((short)number); return true;
+                case Type byteType when byteType == typeof(byte): value = checked((byte)number); return true;
+                case Type sbyteType when sbyteType == typeof(sbyte): value = checked((sbyte)number); return true;
+                case Type ushortType when ushortType == typeof(ushort): value = checked((ushort)number); return true;
+                case Type uintType when uintType == typeof(uint): value = checked((uint)number); return true;
+                case Type ulongType when ulongType == typeof(ulong): value = checked((ulong)number); return true;
+                default: return false;
+            }
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+    }
+
     private static object ParseInt(string text)
     {
         // tolerate "1,234" and "1234.0"
         if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i)) return i;
-        if (double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out double d) && d == Math.Truncate(d)) return (int)d;
+        if (double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out double d)
+            && d == Math.Truncate(d)
+            && d >= int.MinValue
+            && d <= int.MaxValue)
+            return checked((int)d);
         throw new FormatException();
     }
 
