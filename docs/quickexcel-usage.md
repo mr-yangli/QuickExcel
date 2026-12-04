@@ -9,13 +9,13 @@
 ## 安装
 
 ```bash
-dotnet add package QuickExcel.Legacy --version 5.0.0
+dotnet add package QuickExcel.Legacy --version 5.1.0
 ```
 
-或在 csproj 中写死版本号（写作时点为 `5.0.0`）：
+或在 csproj 中写死版本号（写作时点为 `5.1.0`）：
 
 ```xml
-<PackageReference Include="QuickExcel.Legacy" Version="5.0.0" />
+<PackageReference Include="QuickExcel.Legacy" Version="5.1.0" />
 ```
 
 依赖只有两个 BCL 补丁包：`System.Memory 4.5.5`（提供 `Span` / `Memory` / 范围运算符）和 `System.ValueTuple 4.5.0`（命名元组），没有第三方业务依赖，也不再引用 `Microsoft.Bcl.AsyncInterfaces` / `System.Threading.Tasks.Extensions`——避免老项目里这两个包多版本共存时抛 `0x80131040`。
@@ -28,6 +28,7 @@ dotnet add package QuickExcel.Legacy --version 5.0.0
 
 - **无 `DateOnly` / `TimeOnly`**：这两个是 .NET 6+ 类型，4.6.2 宿主无法使用，相关序列化分支已移除；日期统一走 `DateTime`。
 - **异步 API 保留但内部多为同步 I/O**：`ImportAsync` / `SaveAsAsync` / `SaveAsByTemplateAsync` 仍可照常 `await`，但 net462 的 `ZipArchive` 没有异步构造/收尾，内部 I/O 退化为同步，结果与同步版一致；`ExcelImage.FromFileAsync` 同步读盘，只在入口检查取消令牌。
+- **输出流必须可寻址**：`SaveAsByTemplate` / `SaveAsByTemplateAsync` 写入的产物流要能 `Seek` 且能取 `Position`。net462 的 `ZipArchive` 在 `Create` 模式下逐条目回写大小（`ZipArchiveEntry.WriteLocalFileHeader` 读 `Stream.Position`），给它 `HttpResponse.OutputStream` 这类不可寻址流会抛 `NotSupportedException`——这是框架限制，主分支（net10.0/net11.0）才有不可寻址输出的能力。先写 `MemoryStream`/`FileStream` 再转发即可。
 - 其余公开 API（方法签名、Options、Attribute）与主分支完全一致。
 
 ## 快速上手
@@ -256,7 +257,7 @@ var back = Excel.Import<Photo>("photos.xlsx"); // 导入：按锚点坐标回填
 | `Excel.SaveAsByTemplate(outputPath, templatePath, value, TemplateOptions?)` | 磁盘进出 |
 | `Excel.SaveAsByTemplate(Stream output, Stream template, …)` | 流进出（模板流不可寻址会先缓冲） |
 | `Excel.SaveAsByTemplate(Stream output, string templatePath, …)` | 模板来自文件，产物写流 |
-| `Excel.SaveAsByTemplateAsync(…)`（路径版 / 流版） | 异步 API（net462 内部同步 I/O） |
+| `Excel.SaveAsByTemplateAsync(…)` | 异步 API（net462 内部同步 I/O），形态与同步版一一对应：路径版 / `(Stream output, Stream template, …)` / `(Stream output, string templatePath, …)`；**输出流必须可寻址**（框架 `ZipArchive` 在 `Create` 模式会读 `Stream.Position`，不可寻址直接抛 `NotSupportedException`），流由调用方关闭 |
 | `Excel.GetAsByteArrayByTemplate(templatePath, value, TemplateOptions?)` | 内存产物 |
 | `Excel.ImportByTemplate<T>(dataPath, templatePath, ImportOptions?)` | 表头取自模板 |
 

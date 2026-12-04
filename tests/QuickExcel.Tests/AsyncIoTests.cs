@@ -117,6 +117,37 @@ public class AsyncIoTests : IDisposable
         Assert.Equal("季度报告", row["A"]);
     }
 
+    private byte[] TemplateWithItems() => Excel.GetAsByteArray(
+        new List<IDictionary<string, object?>>
+        {
+            new Dictionary<string, object?> { ["A"] = "工号", ["B"] = "姓名" },
+            new Dictionary<string, object?> { ["A"] = "{{items.Id}}", ["B"] = "{{items.Name}}" },
+        },
+        new ExportOptions { PrintHeader = false });
+
+    private static object TemplateData() => new { items = new[] { new Employee { Id = 3, Name = "王五", Salary = 3m } } };
+
+    [Fact]
+    public async Task SaveAsByTemplateAsync_To_Output_Stream_From_Template_Path_Leaves_Output_Open()
+    {
+        var templatePath = TempPath("tpl.xlsx");
+        File.WriteAllBytes(templatePath, TemplateWithItems());
+
+        using var output = new MemoryStream();
+        await Excel.SaveAsByTemplateAsync(output, templatePath, TemplateData());
+
+        // 调用方拥有的输出流不得被库关闭（与主分支同格约束）
+        Assert.True(output.CanWrite);
+        output.Position = 0;
+        var rows = Excel.Query(output, useHeaderRow: false).ToList();
+        Assert.Equal("工号", rows[0]["A"]);
+        Assert.Equal(3, Convert.ToInt32(rows[1]["A"]));
+        Assert.Equal("王五", rows[1]["B"]);
+    }
+
+    // 不可寻址的输出流在 net462 上不做覆盖：框架的 ZipArchive(Create) 会取 Stream.Position
+    // （ZipArchiveEntry.WriteLocalFileHeader），与 QuickExcel 无关，同步与既有异步重载同样不支持。
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

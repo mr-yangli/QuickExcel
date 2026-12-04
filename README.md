@@ -7,7 +7,7 @@
 ## 安装
 
 ```bash
-dotnet add package QuickExcel.Legacy --version 5.0.0
+dotnet add package QuickExcel.Legacy --version 5.1.0
 ```
 
 依赖仅 `System.Memory` 与 `System.ValueTuple` 两个 BCL 补丁包，不含第三方业务依赖，也不再引用 `Microsoft.Bcl.AsyncInterfaces` / `System.Threading.Tasks.Extensions`，避免老项目多版本程序集绑定冲突。命名空间仍是 `QuickExcel`，用 `using QuickExcel;` 即可。

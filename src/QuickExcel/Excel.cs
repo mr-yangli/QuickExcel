@@ -296,6 +296,14 @@ public static class Excel
         finally { if (seekable != template) seekable.Dispose(); }
     }
 
+    /// <summary>Asynchronous overload of <see cref="SaveAsByTemplate(Stream, string, object, TemplateOptions?)"/>: renders the on-disk template into <paramref name="output"/>, which is left open for the caller.</summary>
+    public static async Task SaveAsByTemplateAsync(Stream output, string templatePath, object value, TemplateOptions? options = null, CancellationToken ct = default)
+    {
+        options ??= new TemplateOptions();
+        using var template = OpenReadAsync(templatePath, ct);
+        await TemplateEngine.RenderAsync(template, output, value, options, ct).ConfigureAwait(false);
+    }
+
     /// <summary>Renders a template into memory and returns the .xlsx bytes.</summary>
     public static byte[] GetAsByteArrayByTemplate(string templatePath, object value, TemplateOptions? options = null)
     {

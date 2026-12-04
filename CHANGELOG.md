@@ -8,7 +8,17 @@ QuickExcel 各版本的变更，倒序排列（最新在上）。
 > - 分档为 新增 / 变更 / 修复 / 移除；标 **破坏性** 的改动，消费方升级时要动代码。
 > - 版本日期取该版本在 NuGet 上可还原之日，不是提交日。
 
-## 5.0.0 — 待发布（legacy/net462 分支）
+## 5.1.0 — 待发布
+
+### 新增
+
+- **`SaveAsByTemplateAsync(Stream output, string templatePath, object value, TemplateOptions? options = null, CancellationToken ct = default)`**：补齐 `(Stream, string)` 形态的异步位，此前该形态只有同步版。模板按路径异步打开、渲染结果写入调用方提供的流，流不由库关闭；同模板同数据下产物与同步版逐字节一致（实测包体同为 3400 字节）。
+
+### 变更
+
+- **明确输出流必须可寻址**：net462 的 `System.IO.Compression.ZipArchive` 在 `Create` 模式下会读 `Stream.Position`（`ZipArchiveEntry.WriteLocalFileHeader`），不可寻址的输出流直接抛 `NotSupportedException`。这是框架限制、非本库新增行为——同步版与既有 `(Stream, Stream)` 异步版同样如此，此前只是没有写明。主分支（net10.0/net11.0）无此限制，可直接写 `HttpResponse.Body`。
+
+## 5.0.0 — 2026-12-04（legacy/net462 分支）
 
 主分支 11.0.0 审查修复集的 net462 移植。模板多行集合块的展开顺序标 **破坏性**，按口径升主版本号。
 
