@@ -10,7 +10,8 @@ internal enum XlCellCategory
     Number,
     Bool,
     Date,
-    Time
+    Time,
+    Duration
 }
 
 /// <summary>A CLR value reduced to what the sheet writer needs: a category plus its invariant string form.</summary>
@@ -57,7 +58,7 @@ internal static class ValueSerializer
             case DateTimeOffset dto:
                 return new XlSerializedCell(XlCellCategory.Time, dto.UtcDateTime.ToOADate().ToString("R", CultureInfo.InvariantCulture));
             case TimeSpan ts:
-                return new XlSerializedCell(XlCellCategory.Time, ts.TotalDays.ToString("R", CultureInfo.InvariantCulture));
+                return new XlSerializedCell(XlCellCategory.Duration, ts.TotalDays.ToString("R", CultureInfo.InvariantCulture));
             case Guid g:
                 return new XlSerializedCell(XlCellCategory.Text, g.ToString());
             case Uri u:

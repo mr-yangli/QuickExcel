@@ -5,7 +5,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
 
-    <!-- legacy 线独立包名，避免与主分支 10.x 混发 -->
+    <!-- legacy 线独立包名，避免与主分支序列（10.x/11.x）混发 -->
     <PackageId>QuickExcel.Legacy</PackageId>
     <Description>High-performance streaming Excel (xlsx) import/export for .NET Framework 4.6.2. No third-party dependencies (only BCL compatibility packages for net462). Features: DataAnnotations validation, image import/export, template export/import, SAX-based low-memory read/write.</Description>
     <PackageTags>excel;xlsx;import;export;performance;net462;netframework</PackageTags>

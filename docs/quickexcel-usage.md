@@ -3,19 +3,19 @@
 **QuickExcel.Legacy** 是 QuickExcel 的 `legacy/net462` 分支产物：面向 **.NET Framework 4.6.2** 的高性能 Excel（`.xlsx`）导入导出库，全程流式读写（内存占用与行数无关）、内置 DataAnnotations 数据验证、单元格图片导入导出与模板填充。本文件同时也是 NuGet 包内 README。
 
 > ① 只支持 `.xlsx`（OOXML），不支持老的 `.xls` 二进制格式与 CSV。
-> ② 目标框架精确钉 `net462`，不走 netstandard2.0（4.6.1/4.6.2 是 netstandard2.0 的兼容坑区）。现代 .NET（net10/net11）请用主分支包 `QuickExcel`（10.x）。
+> ② 目标框架精确钉 `net462`，不走 netstandard2.0（4.6.1/4.6.2 是 netstandard2.0 的兼容坑区）。现代 .NET（net10/net11）请用主分支包 `QuickExcel`（11.x）。
 > ③ 命名空间不变，仍是 `QuickExcel`，一行 `using QuickExcel;` 就够。
 
 ## 安装
 
 ```bash
-dotnet add package QuickExcel.Legacy --version 4.0.2
+dotnet add package QuickExcel.Legacy --version 5.0.0
 ```
 
-或在 csproj 中写死版本号：
+或在 csproj 中写死版本号（写作时点为 `5.0.0`）：
 
 ```xml
-<PackageReference Include="QuickExcel.Legacy" Version="4.0.2" />
+<PackageReference Include="QuickExcel.Legacy" Version="5.0.0" />
 ```
 
 依赖只有两个 BCL 补丁包：`System.Memory 4.5.5`（提供 `Span` / `Memory` / 范围运算符）和 `System.ValueTuple 4.5.0`（命名元组），没有第三方业务依赖，也不再引用 `Microsoft.Bcl.AsyncInterfaces` / `System.Threading.Tasks.Extensions`——避免老项目里这两个包多版本共存时抛 `0x80131040`。

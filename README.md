@@ -2,12 +2,12 @@
 
 本仓 `legacy/net462` 分支：高性能 .xlsx 流式导入导出，支持 DataAnnotations 验证、图片、模板填充。MIT 协议。
 
-> 现代 .NET（net10.0 / net11.0）请用主分支包 `QuickExcel`（10.x）；本分支精确钉 `net462`，不走 netstandard2.0（4.6.1/4.6.2 是 netstandard2.0 的兼容坑区）。
+> 现代 .NET（net10.0 / net11.0）请用主分支包 `QuickExcel`（11.x）；本分支精确钉 `net462`，不走 netstandard2.0（4.6.1/4.6.2 是 netstandard2.0 的兼容坑区）。
 
 ## 安装
 
 ```bash
-dotnet add package QuickExcel.Legacy --version 4.0.2
+dotnet add package QuickExcel.Legacy --version 5.0.0
 ```
 
 依赖仅 `System.Memory` 与 `System.ValueTuple` 两个 BCL 补丁包，不含第三方业务依赖，也不再引用 `Microsoft.Bcl.AsyncInterfaces` / `System.Threading.Tasks.Extensions`，避免老项目多版本程序集绑定冲突。命名空间仍是 `QuickExcel`，用 `using QuickExcel;` 即可。

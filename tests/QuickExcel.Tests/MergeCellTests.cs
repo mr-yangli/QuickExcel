@@ -173,6 +173,33 @@ public class MergeCellTests : IDisposable
     }
 
     [Fact]
+    public void Merged_Large_Integer_Preserves_Raw_Number()
+    {
+        const long expected = 9_007_199_254_740_993;
+        string sheet = """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+              <sheetData>
+                <row r="1"><c r="A1" t="inlineStr"><is><t>Id</t></is></c><c r="B1" t="inlineStr"><is><t>Name</t></is></c></row>
+                <row r="2"><c r="A2"><v>9007199254740993</v></c><c r="B2" t="inlineStr"><is><t>A</t></is></c></row>
+                <row r="3"><c r="B3" t="inlineStr"><is><t>B</t></is></c></row>
+              </sheetData>
+              <mergeCells count="1"><mergeCell ref="A2:A3"/></mergeCells>
+            </worksheet>
+            """;
+
+        var result = Excel.Import<PrecisionMergeRow>(BuildFileWithSheet(sheet));
+        Assert.False(result.HasErrors);
+        Assert.Equal(new[] { expected, expected }, result.Data.Select(x => x.Id));
+    }
+
+    public sealed class PrecisionMergeRow
+    {
+        public long Id { get; set; }
+        public string? Name { get; set; }
+    }
+
+    [Fact]
     public void Ref_Parsing_Edge_Cases()
     {
         Assert.True(MergeCellScanner.TryParseRef("$A$2:$A$4", out var r));

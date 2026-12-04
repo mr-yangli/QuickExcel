@@ -207,6 +207,7 @@ internal sealed class XlsxWriter
             case XlCellCategory.Number:
             case XlCellCategory.Date:
             case XlCellCategory.Time:
+            case XlCellCategory.Duration:
             {
                 int s = _styles.GetStyleIndex(cell.Category, col.FormatString, col.Bold, col.Align);
                 AppendRef(buf, row, colIndex);

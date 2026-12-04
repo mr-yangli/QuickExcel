@@ -32,15 +32,20 @@
     <Reference Include="System.Net.Http" />
   </ItemGroup>
 
-  <!-- NuGet 打包元数据里本仓独有的那三颗：版本号、README 挂哪一份册子、Tags 说什么。作者与许可内联在本文件上面那段。
-        版本口径：legacy 线另起 4.x，不跟主分支的 10.x 混发；同版本号不同内容的两颗包会被消费方全局缓存压住，
-        所以每重打一次包必升一颗，版本号改了就同步 CHANGELOG.md 那一节的标题。 -->
+  <!-- NuGet 打包元数据里本仓独有的那几颗：版本号、README 挂哪一份册子、Tags 说什么、Release Notes 写什么。
+        版本口径：与主分支同一套（破坏性升主版本、新增升次版本、修复升修订号）；legacy 线的 4.x 起只做
+        「服务 .NET Framework 4.x」的标识，主版本位仍按破坏性信号走，与主分支 10.x/11.x 序列互不混发。
+        同版本号不同内容的两颗包会被消费方全局缓存压住，所以每重打一次包必升一颗，
+        版本号改了就同步 CHANGELOG.md 那一节的标题与 PackageReleaseNotes 版本锚（DocConsistencyTests 钉住三处一致）。 -->
   <PropertyGroup>
-    <!-- 4.0.3：包内 README/仓库文档全面改为 legacy 口径（包名、版本、net462、依赖、
-         DateOnly/TimeOnly 差异、异步说明、BDN 实测数据）；4.0.2 是上一档。 -->
-    <Version>4.0.3</Version>
+    <!-- 5.0.0：主分支 11.0.0 审查修复集的 net462 移植（DataTable 导出、数字精度、表头口径、空值转换、
+         整数溢出、Duration 时间格式、模板导出内存收敛）。模板多行块展开顺序标破坏性 → 升主版本号。
+         4.0.3（纯文档，2026-12-01 已上架）号已用掉，不复用。 -->
+    <Version>5.0.0</Version>
     <PackageReadmeFile>quickexcel-usage.md</PackageReadmeFile>
     <PackageTags>excel;xlsx;spreadsheet;import;export;net462;netframework</PackageTags>
+    <!-- 摘要一句 + CHANGELOG 链接，不放整份 changelog（Quick.Redis 10.4.1 起同构）。 -->
+    <PackageReleaseNotes>5.0.0 审查修复批次（主分支 11.0.0 的 net462 移植）：DataTable 导出恢复可用；数字按原文精确解析不再先经 double；Query/Query&lt;T&gt; 统一尊重 HeaderRowIndex；空白单元格转非可空值类型返回 default 不再崩；int 越界报告 Conversion 不再静默截断；TimeSpan 走 [h]:mm:ss 时间格式不再回绕；模板导出改为临时文件流式落盘、多行集合块按项优先展开（破坏性顺序变化）。完整变更见 https://github.com/mr-yangli/QuickExcel/blob/legacy/net462/CHANGELOG.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

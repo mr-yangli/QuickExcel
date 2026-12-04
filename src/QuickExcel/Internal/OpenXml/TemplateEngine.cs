@@ -63,10 +63,16 @@ internal static class TemplateEngine
         }
         var resolved = new object?[maxExpressions]; // reused for all generated rows
 
-        // Generated rows go straight to a UTF-8 buffer instead of being retained in a giant
-        // XDocument. The synthetic sheetData root puts the worksheet namespace in scope, so
-        // individual rows carry no redundant xmlns declaration.
-        using var sheetBody = new MemoryStream();
+        // Generated rows are spooled to a delete-on-close temporary file instead of a giant
+        // MemoryStream. This keeps working memory bounded while still allowing the worksheet
+        // body to be spliced into the package after drawings/content types are finalized.
+        using var sheetBody = new FileStream(
+            Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()),
+            FileMode.CreateNew,
+            FileAccess.ReadWrite,
+            FileShare.None,
+            1 << 20,
+            FileOptions.DeleteOnClose | FileOptions.Asynchronous);
         using (var bodyWriter = XmlWriter.Create(sheetBody, new XmlWriterSettings
         {
             OmitXmlDeclaration = true,
@@ -83,6 +89,7 @@ internal static class TemplateEngine
                 var info = analyzed[i];
                 if (info.CollectionName is null)
                 {
+                    ct.ThrowIfCancellationRequested();
                     RenderRow(bodyWriter, info, curRow, item: null, collectionName: null, root: value,
                               options, media, anchors, resolved);
                     maxCol = Math.Max(maxCol, info.MaxColumn);
@@ -102,13 +109,14 @@ internal static class TemplateEngine
                     j++;
                 }
 
-                if (info.CollectionItems is { Count: > 0 })
+                if (info.CollectionSource is not null)
                 {
-                    for (int k = i; k < j; k++)
+                    foreach (object? item in info.CollectionSource)
                     {
-                        var bi = analyzed[k];
-                        foreach (var item in info.CollectionItems)
+                        for (int k = i; k < j; k++)
                         {
+                            ct.ThrowIfCancellationRequested();
+                            var bi = analyzed[k];
                             RenderRow(bodyWriter, bi, curRow, item, info.CollectionName, value,
                                       options, media, anchors, resolved);
                             maxCol = Math.Max(maxCol, bi.MaxColumn);
@@ -264,7 +272,7 @@ internal static class TemplateEngine
         public int MaxColumn;
         public int ExpressionCount;
         public string? CollectionName;
-        public List<object?>? CollectionItems;
+        public System.Collections.IEnumerable? CollectionSource;
     }
 
     private static Attr[] CompileAttrs(XElement element, bool skipT)
@@ -337,7 +345,7 @@ internal static class TemplateEngine
                                     $"Row {row.Attribute("r")?.Value}: multiple collections in one template row are not supported " +
                                     $"('{info.CollectionName}' and '{head}').");
                             info.CollectionName = head;
-                            info.CollectionItems = ValueResolver.Materialize(coll!);
+                            info.CollectionSource = (System.Collections.IEnumerable)coll!;
                         }
                     }
                     literals[matches.Count] = text[pos..];
