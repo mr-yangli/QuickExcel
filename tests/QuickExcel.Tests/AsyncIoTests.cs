@@ -103,6 +103,53 @@ public class AsyncIoTests : IDisposable
         Assert.Equal("季度报告", row["A"]);
     }
 
+    private byte[] TemplateWithItems() => Excel.GetAsByteArray(
+        new List<IDictionary<string, object?>>
+        {
+            new Dictionary<string, object?> { ["A"] = "工号", ["B"] = "姓名" },
+            new Dictionary<string, object?> { ["A"] = "{{items.Id}}", ["B"] = "{{items.Name}}" },
+        },
+        new ExportOptions { PrintHeader = false });
+
+    private static object TemplateData() => new { items = new[] { new Employee { Id = 3, Name = "王五", Salary = 3m } } };
+
+    [Fact]
+    public async Task SaveAsByTemplateAsync_To_Output_Stream_From_Template_Path_Leaves_Output_Open()
+    {
+        var templatePath = TempPath("tpl.xlsx");
+        File.WriteAllBytes(templatePath, TemplateWithItems());
+
+        using var output = new MemoryStream();
+        await Excel.SaveAsByTemplateAsync(output, templatePath, TemplateData());
+
+        // 调用方拥有的输出流不得被库关闭（10.2.0 修的那格）
+        Assert.True(output.CanWrite);
+        output.Position = 0;
+        var rows = Excel.Query(output, useHeaderRow: false).ToList();
+        Assert.Equal("工号", rows[0]["A"]);
+        Assert.Equal(3, Convert.ToInt32(rows[1]["A"]));
+        Assert.Equal("王五", rows[1]["B"]);
+    }
+
+    [Fact]
+    public async Task SaveAsByTemplateAsync_To_NonSeekable_Output_Stream_From_Template_Path()
+    {
+        var templatePath = TempPath("tpl.xlsx");
+        File.WriteAllBytes(templatePath, TemplateWithItems());
+        using var output = new AsyncTrackingStream { Seekable = false };
+
+        await Excel.SaveAsByTemplateAsync(output, templatePath, TemplateData());
+
+        Assert.True(output.AsyncWrites > 0);
+        Assert.True(output.CanWrite);
+        output.Seek(0, SeekOrigin.Begin);
+        using var bytes = new MemoryStream();
+        await output.CopyToAsync(bytes);
+        var rows = Excel.Query(bytes, useHeaderRow: false).ToList();
+        Assert.Equal("工号", rows[0]["A"]);
+        Assert.Equal("王五", rows[1]["B"]);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

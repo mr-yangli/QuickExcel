@@ -8,7 +8,13 @@ QuickExcel 各版本的变更，倒序排列（最新在上）。
 > - 分档为 新增 / 变更 / 修复 / 移除；标 **破坏性** 的改动，消费方升级时要动代码。
 > - 版本日期取该版本在 NuGet 上可还原之日，不是提交日。
 
-## 11.0.0 — 待发布
+## 11.1.0 — 待发布
+
+### 新增
+
+- **`SaveAsByTemplateAsync(Stream output, string templatePath, object value, TemplateOptions? options = null, CancellationToken ct = default)`**：补齐 `(Stream, string)` 形态的异步位，此前该形态只有同步版。模板按路径异步打开、渲染结果写入调用方提供的流；两个流都不被库关闭，输出流不可寻址也可用（`HttpResponse.Body` 一类，zip 退化为 data descriptor，同内容实测 3608 字节 vs 可寻址 3448 字节）。产物与同步版逐字节一致（同模板同数据下包体 SHA256 相同）。
+
+## 11.0.0 — 2026-12-04
 
 本批为全面审查后的修复集，含一处标 **破坏性** 的模板展开顺序变化，按口径升主版本号。
 

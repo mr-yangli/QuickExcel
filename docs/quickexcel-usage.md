@@ -11,10 +11,10 @@
 dotnet add package QuickExcel
 ```
 
-或在 csproj 中写死版本号（稳定档，写作时点为 `11.0.0`；`dotnet add package` 不带旗标即可）：
+或在 csproj 中写死版本号（稳定档，写作时点为 `11.1.0`；`dotnet add package` 不带旗标即可）：
 
 ```xml
-<PackageReference Include="QuickExcel" Version="11.0.0" />
+<PackageReference Include="QuickExcel" Version="11.1.0" />
 ```
 
 包零依赖（不牵入任何第三方库），命名空间为 `QuickExcel`，一行 `using QuickExcel;` 就够。刚推送的新版本若安装不到，先清本机 NuGet 缓存：`dotnet nuget locals http-cache --clear`。
@@ -245,7 +245,7 @@ var back = Excel.Import<Photo>("photos.xlsx"); // 导入：按锚点坐标回填
 | `Excel.SaveAsByTemplate(outputPath, templatePath, value, TemplateOptions?)` | 磁盘进出 |
 | `Excel.SaveAsByTemplate(Stream output, Stream template, …)` | 流进出（模板流不可寻址会先缓冲） |
 | `Excel.SaveAsByTemplate(Stream output, string templatePath, …)` | 模板来自文件，产物写流 |
-| `Excel.SaveAsByTemplateAsync(…)`（路径版 / 流版） | 异步版 |
+| `Excel.SaveAsByTemplateAsync(…)` | 异步版，形态与同步版一一对应：路径版 / `(Stream output, Stream template, …)` / `(Stream output, string templatePath, …)`；输出流不可寻址也能写（zip 退化为 data descriptor，同内容体积略大），流由调用方关闭 |
 | `Excel.GetAsByteArrayByTemplate(templatePath, value, TemplateOptions?)` | 内存产物 |
 | `Excel.ImportByTemplate<T>(dataPath, templatePath, ImportOptions?)` | 表头取自模板 |
 

@@ -33,13 +33,15 @@
        拿到的却是旧二进制（2026-10-10 在应用侧实测过这一格）。版本号改了就同步 CHANGELOG.md 那一节的标题
        与下面的 PackageReleaseNotes 版本锚（DocConsistencyTests 钉住三处一致）。 -->
   <PropertyGroup>
-    <!-- 11.0.0：全面审查后的修复批次（DataTable 导出、数字精度、表头口径、空值转换、整数溢出、
-         Duration 时间格式、模板导出内存收敛）。模板多行集合块的展开顺序按家规标 **破坏性** → 升主版本号。 -->
-    <Version>11.0.0</Version>
+    <!-- 11.1.0：新增 SaveAsByTemplateAsync(Stream output, string templatePath, …) 异步位，
+         补齐此前只有同步版的 (Stream, string) 形态；非破坏性新增 → 升次版本号。
+         上一档 11.0.0：全面审查后的修复批次（DataTable 导出、数字精度、表头口径、空值转换、整数溢出、
+         Duration 时间格式、模板导出内存收敛），含标 **破坏性** 的模板展开顺序变化 → 升主版本号。 -->
+    <Version>11.1.0</Version>
     <PackageReadmeFile>quickexcel-usage.md</PackageReadmeFile>
     <PackageTags>excel;xlsx;spreadsheet;import;export</PackageTags>
     <!-- 摘要一句 + CHANGELOG 链接，不放整份 changelog（Quick.Redis 10.4.1 起同构）。 -->
-    <PackageReleaseNotes>11.0.0 审查修复批次：DataTable 导出恢复可用；数字按原文精确解析不再先经 double；Query/Query&lt;T&gt; 统一尊重 HeaderRowIndex；空白单元格转非可空值类型返回 default 不再崩；int 越界报告 Conversion 不再静默截断；TimeSpan/TimeOnly 走 [h]:mm:ss 时间格式不再回绕；模板导出改为临时文件流式落盘、多行集合块按项优先展开（破坏性顺序变化）。完整变更见 https://github.com/mr-yangli/QuickExcel/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>11.1.0 新增：SaveAsByTemplateAsync(Stream output, string templatePath, value, options, ct) —— 补齐 (Stream, string) 形态的异步位，模板按路径异步读取、渲染结果写入调用方提供的流且不由库关闭，产物与同步版逐字节一致；不可寻址的输出流（HttpResponse.Body 一类）同样可用。上一档 11.0.0 为审查修复批次：DataTable 导出恢复可用、数字按原文精确解析不再先经 double、Query/Query&lt;T&gt; 统一尊重 HeaderRowIndex、空白单元格转非可空值类型返回 default、int 越界报 Conversion、TimeSpan/TimeOnly 走 [h]:mm:ss、模板导出内存收敛（含破坏性顺序变化）。完整变更见 https://github.com/mr-yangli/QuickExcel/blob/main/CHANGELOG.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>
