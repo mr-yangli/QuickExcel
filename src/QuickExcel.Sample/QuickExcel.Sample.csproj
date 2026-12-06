@@ -9,7 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\QuickExcel\QuickExcel.csproj" />
+    <ProjectReference Include="..\QuickExcel\QuickExcel.csproj" />
   </ItemGroup>
 
 </Project>
