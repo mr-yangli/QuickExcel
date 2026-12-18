@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Threading;
 using QuickExcel.Internal;
 using QuickExcel.Internal.Metadata;
 using QuickExcel.Internal.OpenXml;
@@ -177,43 +179,58 @@ internal static class ExcelImporter
                 //    so a single row can report a bad date AND a missing required name together).
                 if (validate)
                 {
-                    validationResults.Clear();
-                    var ctx = new ValidationContext(instance) { DisplayName = ExcelStrings.Format("RowDisplay", rowNum) };
-                    Validator.TryValidateObject(instance, ctx, validationResults, validateAllProperties: true);
-
-                    // .NET quirk: Validator.TryValidateObject silently drops IValidatableObject errors whose
-                    // member names refer to properties without a ValidationAttribute. Invoke GetErrors directly
-                    // and merge in whatever the validator omitted (deduped by message + member names).
-                    if (instance is IValidatableObject validatable)
+                    CultureInfo? previousUiCulture = null;
+                    if (meta.HasBclSuppliedMessages)
                     {
-                        foreach (var extra in validatable.Validate(ctx) ?? Array.Empty<ValidationResult>())
-                        {
-                            bool dup = false;
-                            foreach (var kept in validationResults)
-                            {
-                                if (kept.ErrorMessage == extra.ErrorMessage &&
-                                    kept.MemberNames.SequenceEqual(extra.MemberNames)) { dup = true; break; }
-                            }
-                            if (!dup) validationResults.Add(extra);
-                        }
+                        previousUiCulture = CultureInfo.CurrentUICulture;
+                        CultureInfo.CurrentUICulture = ExcelStrings.CultureOf(ExcelStrings.Language);
                     }
 
-                    foreach (var vr in validationResults)
+                    try
                     {
-                        string? member = vr.MemberNames.FirstOrDefault();
-                        int mIdx = FindMetaByMember(meta, member);
-                        var col = mIdx >= 0 ? meta.Columns[mIdx] : null;
-                        int wsCol = col is null ? -1 : FindWorksheetCol(columnToMeta, mIdx);
-                        rowErrors.Add(new ImportError
+                        validationResults.Clear();
+                        var ctx = new ValidationContext(instance) { DisplayName = ExcelStrings.Format("RowDisplay", rowNum) };
+                        Validator.TryValidateObject(instance, ctx, validationResults, validateAllProperties: true);
+
+                        // .NET quirk: Validator.TryValidateObject silently drops IValidatableObject errors whose
+                        // member names refer to properties without a ValidationAttribute. Invoke GetErrors directly
+                        // and merge in whatever the validator omitted (deduped by message + member names).
+                        if (instance is IValidatableObject validatable)
                         {
-                            RowNumber = rowNum,
-                            FieldName = col?.MemberName ?? member ?? "?",
-                            Header = col?.HeaderName ?? member ?? "?",
-                            ColumnIndex = wsCol >= 0 ? wsCol : null,
-                            CellReference = wsCol >= 0 ? CellRef(rowNum, wsCol) : null,
-                            Message = vr.ErrorMessage ?? ExcelStrings.Get("ValidationFailed"),
-                            Kind = ImportErrorKind.Validation
-                        });
+                            foreach (var extra in validatable.Validate(ctx) ?? Array.Empty<ValidationResult>())
+                            {
+                                bool dup = false;
+                                foreach (var kept in validationResults)
+                                {
+                                    if (kept.ErrorMessage == extra.ErrorMessage &&
+                                        kept.MemberNames.SequenceEqual(extra.MemberNames)) { dup = true; break; }
+                                }
+                                if (!dup) validationResults.Add(extra);
+                            }
+                        }
+
+                        foreach (var vr in validationResults)
+                        {
+                            string? member = vr.MemberNames.FirstOrDefault();
+                            int mIdx = FindMetaByMember(meta, member);
+                            var col = mIdx >= 0 ? meta.Columns[mIdx] : null;
+                            int wsCol = col is null ? -1 : FindWorksheetCol(columnToMeta, mIdx);
+                            rowErrors.Add(new ImportError
+                            {
+                                RowNumber = rowNum,
+                                FieldName = col?.MemberName ?? member ?? "?",
+                                Header = col?.HeaderName ?? member ?? "?",
+                                ColumnIndex = wsCol >= 0 ? wsCol : null,
+                                CellReference = wsCol >= 0 ? CellRef(rowNum, wsCol) : null,
+                                Message = vr.ErrorMessage ?? ExcelStrings.Get("ValidationFailed"),
+                                Kind = ImportErrorKind.Validation
+                            });
+                        }
+                    }
+                    finally
+                    {
+                        if (previousUiCulture is not null)
+                            CultureInfo.CurrentUICulture = previousUiCulture;
                     }
                 }
 

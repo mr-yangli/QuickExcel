@@ -1,8 +1,12 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.IO.Compression;
 using System.Reflection;
+using System.Resources;
 using System.Text;
+using System.Threading;
 using QuickExcel.Import;
+using QuickExcel.Internal.Metadata;
 using QuickExcel.Internal.OpenXml;
 using QuickExcel.Tests.Models;
 
@@ -286,6 +290,68 @@ public class LocalizationTests
     }
 
     [Fact]
+    public void published_culture_and_pattern_hardening_is_ported()
+    {
+        var neutral = typeof(ExcelStrings).Assembly
+            .GetCustomAttributes(typeof(NeutralResourcesLanguageAttribute), inherit: false)
+            .Cast<NeutralResourcesLanguageAttribute>()
+            .Single();
+        Assert.Equal("zh-Hans", neutral.CultureName);
+
+        Assert.Equal("zh-Hans", ExcelStrings.CultureOf(ExcelLanguage.SimplifiedChinese).Name);
+        Assert.Equal("zh-Hant", ExcelStrings.CultureOf(ExcelLanguage.TraditionalChinese).Name);
+        Assert.Equal("en", ExcelStrings.CultureOf(ExcelLanguage.English).Name);
+
+        Assert.Same(ExcelStrings.Get("CannotConvert"), ExcelStrings.Get("CannotConvert"));
+        Assert.Equal("__missing_resource_key__", ExcelStrings.Get("__missing_resource_key__"));
+    }
+
+    [Theory]
+    [InlineData(ExcelLanguage.SimplifiedChinese, "zh-Hans")]
+    [InlineData(ExcelLanguage.TraditionalChinese, "zh-Hant")]
+    [InlineData(ExcelLanguage.English, "en")]
+    public void bcl_supplied_validation_aligns_thread_ui_culture(ExcelLanguage language, string expectedCulture)
+    {
+        var sentinel = new CultureInfo("fr");
+        var previous = CultureInfo.CurrentUICulture;
+        BclMessageRow.CapturedUICulture = null;
+        try
+        {
+            CultureInfo.CurrentUICulture = sentinel;
+            byte[] bytes = Excel.GetAsByteArray(new[] { new Dictionary<string, object?> { ["Value"] = 2 } });
+            using (ExcelStrings.UseLanguage(language))
+                Excel.Import<BclMessageRow>(new MemoryStream(bytes));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+
+        Assert.Equal(expectedCulture, BclMessageRow.CapturedUICulture?.Name);
+    }
+
+    [Fact]
+    public void model_supplied_validation_does_not_touch_thread_ui_culture()
+    {
+        var sentinel = new CultureInfo("fr");
+        var previous = CultureInfo.CurrentUICulture;
+        FixedMessageRow.CapturedUICulture = null;
+        try
+        {
+            CultureInfo.CurrentUICulture = sentinel;
+            byte[] bytes = Excel.GetAsByteArray(new[] { new Dictionary<string, object?> { ["Value"] = 2 } });
+            using (ExcelStrings.UseLanguage(ExcelLanguage.English))
+                Excel.Import<FixedMessageRow>(new MemoryStream(bytes));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+
+        Assert.Equal("fr", FixedMessageRow.CapturedUICulture?.Name);
+    }
+
+    [Fact]
     public void global_switch_applies_until_reset_and_scopes_do_not_leak()
     {
         var original = ExcelStrings.Language;
@@ -392,5 +458,33 @@ public class LocalizationTests
 
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
             => new[] { new ValidationResult(null, new[] { nameof(Name) }) };
+    }
+
+    public sealed class BclMessageRow : IValidatableObject
+    {
+        public static CultureInfo? CapturedUICulture;
+
+        [Range(0, 1)]
+        public int Value { get; set; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            CapturedUICulture = CultureInfo.CurrentUICulture;
+            return Array.Empty<ValidationResult>();
+        }
+    }
+
+    public sealed class FixedMessageRow : IValidatableObject
+    {
+        public static CultureInfo? CapturedUICulture;
+
+        [Range(0, 1, ErrorMessage = "fixed range error")]
+        public int Value { get; set; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            CapturedUICulture = CultureInfo.CurrentUICulture;
+            return Array.Empty<ValidationResult>();
+        }
     }
 }

@@ -9,13 +9,13 @@
 ## 安装
 
 ```bash
-dotnet add package QuickExcel.Legacy --version 5.2.0
+dotnet add package QuickExcel.Legacy --version 5.2.1
 ```
 
-或在 csproj 中写死版本号（写作时点为 `5.2.0`）：
+或在 csproj 中写死版本号（写作时点为 `5.2.1`）：
 
 ```xml
-<PackageReference Include="QuickExcel.Legacy" Version="5.2.0" />
+<PackageReference Include="QuickExcel.Legacy" Version="5.2.1" />
 ```
 
 依赖只有两个 BCL 补丁包：`System.Memory 4.5.5`（提供 `Span` / `Memory` / 范围运算符）和 `System.ValueTuple 4.5.0`（命名元组），没有第三方业务依赖，也不再引用 `Microsoft.Bcl.AsyncInterfaces` / `System.Threading.Tasks.Extensions`——避免老项目里这两个包多版本共存时抛 `0x80131040`。
@@ -113,6 +113,44 @@ Excel.SaveAsByTemplate("report.xlsx", "template.xlsx", new Dictionary<string, ob
 | `{{Title}}` | 标量替换（独占一格时保留模板样式与原生类型） |
 | `{{items.Name}}` | 集合行展开，逐元素克隆模板行（样式保留） |
 | `{{@logo}}` | 图片占位符（`ExcelImage` / `byte[]` / `ImagePlaceholder`） |
+
+---
+
+## 多语言
+
+库自身产生的消息（导入错误、`ImportError.ToString()`、异常、`DataAnnotations` 的 `DisplayName`）支持三种语言：**简体中文 / 繁体中文 / English**，默认简体中文。数据模型里自己写的 `ErrorMessage` 由调用方提供，不在此列。
+
+```csharp
+using QuickExcel;
+
+ExcelStrings.Language = ExcelLanguage.English;          // 进程级，启动时设一次即可
+// 或仅在当前异步流程内临时切换（随异步流程流动，离开作用域自动还原）：
+using (ExcelStrings.UseLanguage(ExcelLanguage.TraditionalChinese))
+{
+    var result = Excel.Import<Employee>("in.xlsx");
+    Console.WriteLine(result.TemplateErrors[0]);         // 繁体中文
+}
+
+ExcelStrings.Reset();                                   // 回到默认简体中文
+```
+
+| `ExcelLanguage` | 语言 | `ExcelStrings.DisplayName` |
+| --- | --- | --- |
+| `SimplifiedChinese`（默认） | 简体中文 | 简体中文 |
+| `TraditionalChinese` | 繁體中文 | 繁體中文 |
+| `English` | English | English |
+
+`ExcelStrings.Available` 给出可选清单。语言只影响库生成的文字，不改变表头匹配、数字/日期解析等任何行为。
+
+**net462 线的部署差异**：繁体与英文各是一颗附属程序集（`<输出目录>\zh-Hant\QuickExcel.resources.dll`、`<输出目录>\en\QuickExcel.resources.dll`），简体中文是编进主程序集的中性资源。附属程序集没随包部署时不报错——`ResourceManager` 回退到中性资源，也就是简体中文，不会漏出键名。主分支（net10.0/net11.0）同一套资源，无额外约束。
+
+### 三条边界
+
+- **错误对象的语言冻在产生它的那一刻**：`ImportError.Message` 与 `ToString()` 的包裹语用同一档语言，采集时是什么语言，之后一直是什么语言——切语言不会把一份既有的错误报告改成两种语言混排。要按当前语言重新出话，就重新导入。调用方自己 `new` 出来的 `ImportError` 没记语言，`ToString()` 跟随当前档。
+- **BCL 供的那句话看宿主语言包**：属性没写 `ErrorMessage` 时，句子由 `System.ComponentModel.DataAnnotations` 给出。导入器会把线程 `CurrentUICulture` 对齐到所选语言再还原——本线实测装了简体中文语言包时出「Name 字段是必需的。」，切 `en` 出 `"The Name field is required."`；繁体要看装没装繁中语言包，没装就回落英文。类型自带全部文案时这道对齐整段跳过，不碰线程文化。要三语齐且不受宿主摆布，模型自带 `ErrorMessage`。
+- **`UseLanguage` 的 scope 只能在同一异步流程内创建并释放**：底层是 `AsyncLocal`，值向下游子任务传播、不向父流程回收。在 A 里取 scope、跑到 B 里 Dispose，A 会永久停在覆盖语言上。
+
+5.2.1 起源码重新带上这批资源层加固：culture 首用才解析并兜底，`(语言, 键)` 模式串走缓存，主程序集标注 `NeutralResourcesLanguage("zh-Hans")`，默认语言取词不再白跑一趟 satellite 查找。
 
 ---
 

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Resources;
 using System.Threading;
@@ -25,8 +26,12 @@ public enum ExcelLanguage
 /// </summary>
 /// <remarks>
 /// <see cref="Language"/> is process-wide by design (set once at startup); <see cref="UseLanguage"/>
-/// gives async-flow-local overrides for a single call without racing other users of the library.
-/// Unknown or missing resource keys fall back to the neutral Chinese text, never to a raw key.
+/// gives async-flow-local overrides for a single call without racing other users of the library —
+/// hold the returned scope inside one async flow only, since an <c>AsyncLocal</c> value flows down
+/// into child work but is not reclaimed by a parent flow.
+/// A missing satellite (or a host whose requested culture cannot be resolved) falls back to the
+/// neutral 简体中文 text. A key missing from every table surfaces as the key itself rather than an
+/// empty string, so the gap is visible instead of silent.
 /// </remarks>
 public static class ExcelStrings
 {
@@ -35,12 +40,10 @@ public static class ExcelStrings
 
     private static readonly ResourceManager Manager = new(typeof(ExcelStrings));
     private static readonly AsyncLocal<ExcelLanguage?> Scoped = new();
-    private static readonly CultureInfo[] Cultures =
-    {
-        new CultureInfo("zh-Hans"),
-        new CultureInfo("zh-Hant"),
-        new CultureInfo("en")
-    };
+    private static readonly string[] CultureNames = { "zh-Hans", "zh-Hant", "en" };
+    private static readonly CultureInfo?[] Cultures = new CultureInfo?[CultureNames.Length];
+    private static readonly ConcurrentDictionary<(int Slot, string Key), string> Patterns = new();
+    private static readonly Func<(int Slot, string Key), string> ResolvePattern = Resolve;
 
     private static int _default = (int)DefaultLanguage;
 
@@ -73,20 +76,49 @@ public static class ExcelStrings
         ExcelLanguage.English
     };
 
-    private static CultureInfo CultureFor(ExcelLanguage language)
+    private static int SlotOf(ExcelLanguage language)
     {
         int index = (int)language;
-        return Cultures[index >= 0 && index < Cultures.Length ? index : 0];
+        return index >= 0 && index < CultureNames.Length ? index : 0;
     }
 
-    internal static string Get(string key) => Get(key, CultureFor(Language));
+    internal static CultureInfo CultureOf(ExcelLanguage language) => CultureFor(SlotOf(language));
 
-    internal static string Get(string key, ExcelLanguage language) => Get(key, CultureFor(language));
-
-    private static string Get(string key, CultureInfo culture)
+    /// <summary>
+    /// The culture a language maps to. The importer aligns <see cref="Thread.CurrentUICulture"/> with it
+    /// for the synchronous DataAnnotations call, so BCL-supplied attribute text can follow the switch too.
+    /// </summary>
+    internal static CultureInfo CultureFor(int slot)
     {
-        var text = Manager.GetString(key, culture);
-        return string.IsNullOrEmpty(text) ? key : text;
+        var culture = Volatile.Read(ref Cultures[slot]);
+        if (culture is null)
+        {
+            try
+            {
+                culture = new CultureInfo(CultureNames[slot]);
+            }
+            catch (CultureNotFoundException)
+            {
+                culture = CultureInfo.InvariantCulture;
+            }
+
+            Interlocked.CompareExchange(ref Cultures[slot], culture, null);
+            culture = Volatile.Read(ref Cultures[slot]) ?? culture;
+        }
+
+        return culture;
+    }
+
+    internal static string Get(string key) => Pattern(SlotOf(Language), key);
+
+    internal static string Get(string key, ExcelLanguage language) => Pattern(SlotOf(language), key);
+
+    private static string Pattern(int slot, string key) => Patterns.GetOrAdd((slot, key), ResolvePattern);
+
+    private static string Resolve((int Slot, string Key) tuple)
+    {
+        var text = Manager.GetString(tuple.Key, CultureFor(tuple.Slot));
+        return string.IsNullOrEmpty(text) ? tuple.Key : text;
     }
 
     internal static string Format(string key, params object?[] args) =>
