@@ -38,16 +38,15 @@
         同版本号不同内容的两颗包会被消费方全局缓存压住，所以每重打一次包必升一颗，
         版本号改了就同步 CHANGELOG.md 那一节的标题与 PackageReleaseNotes 版本锚（DocConsistencyTests 钉住三处一致）。 -->
   <PropertyGroup>
-    <!-- 5.1.0：新增 SaveAsByTemplateAsync(Stream output, string templatePath, …) 异步位，补齐
-         此前只有同步版的 (Stream, string) 形态；非破坏性新增 → 升次版本号。同时写明 net462 的输出流
-         必须可寻址（框架 ZipArchive 取 Stream.Position），同步版与既有异步版同样受此限制。
-         上一档 5.0.0：主分支 11.0.0 审查修复集的 net462 移植，模板多行块展开顺序标破坏性 → 升主版本号。
+    <!-- 5.2.0：新增 ExcelLanguage/ExcelStrings，库自产异常、导入错误、ImportError.ToString() 与
+         DataAnnotations DisplayName 支持简体中文（默认）、繁體中文、English；本笔追平当前主分支源码，
+         主分支后续加固未同步。上一档 5.1.0：补 SaveAsByTemplateAsync(Stream, string, …) 异步位。
          4.0.3（纯文档，2026-12-01 已上架）号已用掉，不复用。 -->
-    <Version>5.1.0</Version>
+    <Version>5.2.0</Version>
     <PackageReadmeFile>quickexcel-usage.md</PackageReadmeFile>
     <PackageTags>excel;xlsx;spreadsheet;import;export;net462;netframework</PackageTags>
     <!-- 摘要一句 + CHANGELOG 链接，不放整份 changelog（Quick.Redis 10.4.1 起同构）。 -->
-    <PackageReleaseNotes>5.1.0 新增：SaveAsByTemplateAsync(Stream output, string templatePath, value, options, ct) —— 补齐 (Stream, string) 形态的异步位，模板按路径异步读取、产物写入调用方提供的流且不由库关闭，与同步版逐字节一致；net462 下输出流必须可寻址（框架 ZipArchive 限制，同步与既有异步版同样如此）。上一档 5.0.0 为主分支 11.0.0 审查修复集的 net462 移植：DataTable 导出恢复可用、数字按原文精确解析、表头 HeaderRowIndex 口径统一、空值转换不再崩溃、整数越界报 Conversion、TimeSpan 走 [h]:mm:ss、模板导出内存收敛（含破坏性顺序变化）。完整变更见 https://github.com/mr-yangli/QuickExcel/blob/legacy/net462/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>5.2.0 新增：ExcelLanguage / ExcelStrings 消息多语言，库自产异常、导入定位错误与模板错误、ImportError.ToString()、验证 DisplayName 支持简体中文（默认）、繁體中文、English；ExcelStrings.Language 进程级设一次，UseLanguage(...) 在当前异步流程内临时切换。繁体与英文各是一颗附属程序集，缺席时回退简体中文。本分支当前只追平主分支现有源码，宿主 CurrentUICulture 对齐、culture 懒解析与模式串缓存等后续加固未同步。上一档 5.1.0 新增 SaveAsByTemplateAsync(Stream output, string templatePath, value, options, ct)，补齐 (Stream, string) 形态的异步位；net462 下输出流必须可寻址（框架 ZipArchive 限制）。5.0.0 为主分支 11.0.0 审查修复集的 net462 移植：DataTable 导出恢复可用、数字按原文精确解析、表头 HeaderRowIndex 口径统一、空值转换不再崩溃、整数越界报 Conversion、TimeSpan 走 [h]:mm:ss、模板导出内存收敛（含破坏性顺序变化）。完整变更见 https://github.com/mr-yangli/QuickExcel/blob/legacy/net462/CHANGELOG.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

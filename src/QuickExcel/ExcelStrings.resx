@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <!-- 中性（默认）资源：简体中文 -->
+  <data name="TemplateSheetEmpty" xml:space="preserve"><value>模板工作表为空。</value></data>
+  <data name="RequiredColumnMissing" xml:space="preserve"><value>工作表中找不到必需列“{0}”。</value></data>
+  <data name="SetterFailed" xml:space="preserve"><value>赋值失败：{0}</value></data>
+  <data name="ValidationFailed" xml:space="preserve"><value>验证失败</value></data>
+  <data name="RowDisplay" xml:space="preserve"><value>第{0}行</value></data>
+  <data name="ImportFailed" xml:space="preserve"><value>导入失败。</value></data>
+  <data name="ImportFailedOnRow" xml:space="preserve"><value>第{0}行导入失败：{1}</value></data>
+  <data name="ImportErrorToString" xml:space="preserve"><value>第{0}行 [{1}]：{2}</value></data>
+  <data name="NotBase64Image" xml:space="preserve"><value>单元格不是有效的 base64 图片数据</value></data>
+  <data name="NotAnImage" xml:space="preserve"><value>单元格不是图片</value></data>
+  <data name="CannotConvert" xml:space="preserve"><value>无法将“{0}”转换为 {1}</value></data>
+  <data name="ExportValueNotSequence" xml:space="preserve"><value>导出值必须是序列（或 {0}）。</value></data>
+  <data name="CannotInferColumns" xml:space="preserve"><value>无法推断列：字典序列为空或没有键。请传入显式表头或改用 POCO。</value></data>
+  <data name="ImageDataEmpty" xml:space="preserve"><value>图片数据为空。</value></data>
+  <data name="NotValidXlsx" xml:space="preserve"><value>不是有效的 xlsx：缺少 xl/workbook.xml。</value></data>
+  <data name="WorkbookDeclaresNoWorksheets" xml:space="preserve"><value>工作簿未声明任何工作表。</value></data>
+  <data name="WorksheetPartMissing" xml:space="preserve"><value>工作表部件“{0}”缺失。</value></data>
+  <data name="WorkbookHasNoWorksheets" xml:space="preserve"><value>工作簿没有工作表。</value></data>
+  <data name="SheetNotFound" xml:space="preserve"><value>找不到工作表“{0}”。</value></data>
+  <data name="TemplateWorksheetPartMissing" xml:space="preserve"><value>模板工作表部件“{0}”缺失。</value></data>
+  <data name="TemplateNoContentTypes" xml:space="preserve"><value>模板缺少 [Content_Types].xml。</value></data>
+  <data name="MultipleCollectionsInRow" xml:space="preserve"><value>第{0}行：一行模板中不支持多个集合（“{1}”和“{2}”）。</value></data>
+  <data name="RenderedNoSheetData" xml:space="preserve"><value>渲染后的工作表没有空的 &lt;sheetData/&gt; 占位符。</value></data>
+</root>

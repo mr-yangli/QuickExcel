@@ -17,7 +17,7 @@ public sealed class ExcelImage : IEquatable<ExcelImage>
     public ExcelImage(ReadOnlyMemory<byte> data)
     {
         if (data.Length == 0)
-            throw new ArgumentException("Image data is empty.", nameof(data));
+            throw new ArgumentException(ExcelStrings.Get("ImageDataEmpty"), nameof(data));
         Data = data;
         Format = DetectFormat(data.Span);
         (PixelWidth, PixelHeight) = Measure(data.Span, Format);

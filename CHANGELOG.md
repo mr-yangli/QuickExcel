@@ -8,7 +8,17 @@ QuickExcel 各版本的变更，倒序排列（最新在上）。
 > - 分档为 新增 / 变更 / 修复 / 移除；标 **破坏性** 的改动，消费方升级时要动代码。
 > - 版本日期取该版本在 NuGet 上可还原之日，不是提交日。
 
-## 5.1.0 — 待发布
+## 5.2.0 — 2026-12-08（legacy/net462 分支）
+
+### 新增
+
+- **消息多语言**：新增 `ExcelLanguage`（`SimplifiedChinese` / `TraditionalChinese` / `English`）与 `ExcelStrings`（进程级 `Language`、`UseLanguage(...)` 异步流程内临时切换、`Reset()`）。库自产消息——导入定位错误/模板错误、异常、`ImportError.ToString()`、验证 `DisplayName`——三语可选，**默认简体中文**（原先为英文）。模型自带 `ErrorMessage` 仍由调用方提供。繁体与英文各是一颗附属程序集，缺席时回退到简体中文的中性资源。
+
+### 变更
+
+- **异常与错误文案不再硬编码**：`ExcelImage`、`SheetBuilder`、`ExcelImporter`、`TemplateEngine`、`XlsxPackageReader`、`ValueConverter` 与 `ImportError.ToString()` 全部改走 `ExcelStrings` 资源层。主分支的宿主 `CurrentUICulture` 对齐、culture 懒解析与模式串缓存未在本笔同步移植；本分支当前口径只追平主分支现有源码。
+
+## 5.1.0 — 2026-12-04（legacy/net462 分支）
 
 ### 新增
 

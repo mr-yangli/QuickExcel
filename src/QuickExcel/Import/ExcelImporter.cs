@@ -44,7 +44,7 @@ internal static class ExcelImporter
         using var pkg = await XlsxPackageReader.OpenAsync(template, ct).ConfigureAwait(false);
         using var ws = await pkg.ReadSheetAsync(options, ct).ConfigureAwait(false);
         if (!await HeaderRowReader.ReadAsync(ws, options.HeaderRowIndex, ct).ConfigureAwait(false))
-            throw new InvalidDataException("Template sheet is empty.");
+            throw new InvalidDataException(ExcelStrings.Get("TemplateSheetEmpty"));
 
         var headers = new Dictionary<int, string>();
         foreach (var (col, val) in ws.Cells())
@@ -110,7 +110,7 @@ internal static class ExcelImporter
             {
                 var c = meta.Columns[m];
                 if (c.Required && !usedMeta.Contains(m))
-                    result.TemplateErrors.Add($"Required column '{c.HeaderName}' was not found in the worksheet.");
+                    result.TemplateErrors.Add(ExcelStrings.Format("RequiredColumnMissing", c.HeaderName));
             }
 
             // 4. Data rows
@@ -169,7 +169,7 @@ internal static class ExcelImporter
                     catch (Exception ex)
                     {
                         if (validate)
-                            rowErrors.Add(MakeError(rowNum, worksheetCol, col, $"setter failed: {ex.Message}", ImportErrorKind.Conversion));
+                            rowErrors.Add(MakeError(rowNum, worksheetCol, col, ExcelStrings.Format("SetterFailed", ex.Message), ImportErrorKind.Conversion));
                     }
                 }
 
@@ -178,7 +178,7 @@ internal static class ExcelImporter
                 if (validate)
                 {
                     validationResults.Clear();
-                    var ctx = new ValidationContext(instance) { DisplayName = $"Row {rowNum}" };
+                    var ctx = new ValidationContext(instance) { DisplayName = ExcelStrings.Format("RowDisplay", rowNum) };
                     Validator.TryValidateObject(instance, ctx, validationResults, validateAllProperties: true);
 
                     // .NET quirk: Validator.TryValidateObject silently drops IValidatableObject errors whose
@@ -211,7 +211,7 @@ internal static class ExcelImporter
                             Header = col?.HeaderName ?? member ?? "?",
                             ColumnIndex = wsCol >= 0 ? wsCol : null,
                             CellReference = wsCol >= 0 ? CellRef(rowNum, wsCol) : null,
-                            Message = vr.ErrorMessage ?? "validation failed",
+                            Message = vr.ErrorMessage ?? ExcelStrings.Get("ValidationFailed"),
                             Kind = ImportErrorKind.Validation
                         });
                     }
@@ -290,5 +290,7 @@ public sealed class QuickExcelImportException : Exception
         => Errors = errors;
 
     private static string Describe(IReadOnlyList<ImportError> errors) =>
-        errors.Count == 0 ? "Import failed." : $"Import failed on row {errors[0].RowNumber}: {errors[0].Message}";
+        errors.Count == 0
+            ? ExcelStrings.Get("ImportFailed")
+            : ExcelStrings.Format("ImportFailedOnRow", errors[0].RowNumber, errors[0].Message);
 }

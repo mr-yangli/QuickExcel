@@ -9,13 +9,13 @@
 ## 安装
 
 ```bash
-dotnet add package QuickExcel.Legacy --version 5.1.0
+dotnet add package QuickExcel.Legacy --version 5.2.0
 ```
 
-或在 csproj 中写死版本号（写作时点为 `5.1.0`）：
+或在 csproj 中写死版本号（写作时点为 `5.2.0`）：
 
 ```xml
-<PackageReference Include="QuickExcel.Legacy" Version="5.1.0" />
+<PackageReference Include="QuickExcel.Legacy" Version="5.2.0" />
 ```
 
 依赖只有两个 BCL 补丁包：`System.Memory 4.5.5`（提供 `Span` / `Memory` / 范围运算符）和 `System.ValueTuple 4.5.0`（命名元组），没有第三方业务依赖，也不再引用 `Microsoft.Bcl.AsyncInterfaces` / `System.Threading.Tasks.Extensions`——避免老项目里这两个包多版本共存时抛 `0x80131040`。

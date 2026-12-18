@@ -50,7 +50,7 @@ internal sealed class XlsxPackageReader : IDisposable
     {
         // workbook.xml: sheet names + their rIds, in document order.
         var wb = Find("xl/workbook.xml");
-        if (wb is null) throw new InvalidDataException("Not a valid xlsx: xl/workbook.xml missing.");
+        if (wb is null) throw new InvalidDataException(ExcelStrings.Get("NotValidXlsx"));
         var declared = new List<(string name, string rid, string sid)>();
         using (var xml = XmlReader.Create(wb.Open(), Settings))
         {
@@ -81,7 +81,7 @@ internal sealed class XlsxPackageReader : IDisposable
             _sheets.Add(new WorksheetInfo(name, partPath, sid));
         }
         if (_sheets.Count == 0)
-            throw new InvalidDataException("Workbook declares no worksheets.");
+            throw new InvalidDataException(ExcelStrings.Get("WorkbookDeclaresNoWorksheets"));
 
         LoadSharedStrings();
         LoadStyles();
@@ -90,7 +90,7 @@ internal sealed class XlsxPackageReader : IDisposable
     private async Task LoadStructureAsync(CancellationToken ct)
     {
         var wb = Find("xl/workbook.xml");
-        if (wb is null) throw new InvalidDataException("Not a valid xlsx: xl/workbook.xml missing.");
+        if (wb is null) throw new InvalidDataException(ExcelStrings.Get("NotValidXlsx"));
         var declared = new List<(string name, string rid, string sid)>();
         using (var stream = wb.Open())
         using (var xml = XmlReader.Create(stream, Settings))
@@ -122,7 +122,7 @@ internal sealed class XlsxPackageReader : IDisposable
             _sheets.Add(new WorksheetInfo(name, partPath, sid));
         }
         if (_sheets.Count == 0)
-            throw new InvalidDataException("Workbook declares no worksheets.");
+            throw new InvalidDataException(ExcelStrings.Get("WorkbookDeclaresNoWorksheets"));
 
         await LoadSharedStringsAsync(ct).ConfigureAwait(false);
         await LoadStylesAsync(ct).ConfigureAwait(false);
@@ -195,7 +195,7 @@ internal sealed class XlsxPackageReader : IDisposable
     {
         WorksheetInfo info = ResolveSheet(options);
         var entry = _zip.GetEntry(info.PartPath)
-            ?? throw new InvalidDataException($"Worksheet part '{info.PartPath}' missing.");
+            ?? throw new InvalidDataException(ExcelStrings.Format("WorksheetPartMissing", info.PartPath));
         bool fill = options?.FillMergedCells ?? true;
         List<MergeRange>? merges = fill ? await MergeCellScanner.ScanAsync(entry, ct).ConfigureAwait(false) : null;
         var stream = entry.Open();
@@ -207,7 +207,7 @@ internal sealed class XlsxPackageReader : IDisposable
     {
         WorksheetInfo info = ResolveSheet(options);
         var entry = _zip.GetEntry(info.PartPath)
-            ?? throw new InvalidDataException($"Worksheet part '{info.PartPath}' missing.");
+            ?? throw new InvalidDataException(ExcelStrings.Format("WorksheetPartMissing", info.PartPath));
         bool fill = options?.FillMergedCells ?? true;
         List<MergeRange>? merges = fill ? MergeCellScanner.Scan(entry) : null;
         var xml = XmlReader.Create(entry.Open(), Settings);
@@ -235,11 +235,11 @@ internal sealed class XlsxPackageReader : IDisposable
     public WorksheetInfo ResolveSheet(string? sheetName)
     {
         return _sheets.Count == 0
-            ? throw new InvalidOperationException("Workbook has no worksheets.")
+            ? throw new InvalidOperationException(ExcelStrings.Get("WorkbookHasNoWorksheets"))
             : sheetName is null
                 ? _sheets[0]
                 : _sheets.Find(s => string.Equals(s.Name, sheetName, StringComparison.OrdinalIgnoreCase))
-                  ?? throw new InvalidOperationException($"Sheet '{sheetName}' not found.");
+                  ?? throw new InvalidOperationException(ExcelStrings.Format("SheetNotFound", sheetName));
     }
 
     private WorksheetInfo ResolveSheet(ImportOptions? options) => ResolveSheet(options?.SheetName);
