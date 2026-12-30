@@ -47,6 +47,9 @@ internal static class TemplateEngine
         // ---- analyse & render ----
         var templateRows = sheetData.Elements(ns + "row").ToList();
         sheetData.RemoveNodes(); // the template doc now holds metadata only; generated rows are streamed
+        int[] mergeColumns = ResolveMergeColumns(options);
+        List<MergeRange> templateMerges = ReadTemplateMerges(doc, ns);
+        doc.Root!.Element(ns + "mergeCells")?.Remove();
 
         var media = new MediaCollector(NextMediaIndex(pkg.Archive));
         var anchors = new List<DrawingAnchor>();
@@ -58,7 +61,7 @@ internal static class TemplateEngine
         int maxExpressions = 0;
         for (int r = 0; r < templateRows.Count; r++)
         {
-            analyzed[r] = AnalyzeRow(templateRows[r], ns, sst, value);
+            analyzed[r] = AnalyzeRow(templateRows[r], ns, sst, value, TemplateRowNumber(templateRows[r], r + 1));
             maxExpressions = Math.Max(maxExpressions, analyzed[r].ExpressionCount);
         }
         var resolved = new object?[maxExpressions]; // reused for all generated rows
@@ -78,12 +81,15 @@ internal static class TemplateEngine
             OmitXmlDeclaration = true,
             Indent = false,
             CloseOutput = false,
+            Encoding = new UTF8Encoding(false), // 不写 BOM：它会被拼到 <sheetData> 前面，成为非法文本节点
         }))
         {
             bodyWriter.WriteStartElement("sheetData", ns.NamespaceName);
             int curRow = 1;
             int maxCol = 0;
             int i = 0;
+            var rowMap = new Dictionary<int, RowPlacement>();
+            var dynamicMerges = new List<MergeRange>();
             while (i < templateRows.Count)
             {
                 var info = analyzed[i];
@@ -91,8 +97,9 @@ internal static class TemplateEngine
                 {
                     ct.ThrowIfCancellationRequested();
                     RenderRow(bodyWriter, info, curRow, item: null, collectionName: null, root: value,
-                              options, media, anchors, resolved);
+                              options, media, anchors, resolved, blankColumns: null);
                     maxCol = Math.Max(maxCol, info.MaxColumn);
+                    rowMap[info.TemplateRowNumber] = new RowPlacement(curRow, curRow, 1, 1);
                     curRow++;
                     i++;
                     continue;
@@ -109,6 +116,9 @@ internal static class TemplateEngine
                     j++;
                 }
 
+                int blockStart = curRow;
+                int blockLen = j - i;
+                bool firstGeneratedRow = true;
                 if (info.CollectionSource is not null)
                 {
                     foreach (object? item in info.CollectionSource)
@@ -118,18 +128,40 @@ internal static class TemplateEngine
                             ct.ThrowIfCancellationRequested();
                             var bi = analyzed[k];
                             RenderRow(bodyWriter, bi, curRow, item, info.CollectionName, value,
-                                      options, media, anchors, resolved);
+                                      options, media, anchors, resolved,
+                                      firstGeneratedRow ? null : mergeColumns);
                             maxCol = Math.Max(maxCol, bi.MaxColumn);
                             curRow++;
+                            firstGeneratedRow = false;
                         }
                     }
                 }
                 // collection empty => the block's rows are dropped entirely
+                int generated = curRow - blockStart;
+                if (generated > 0)
+                {
+                    int itemCount = generated / blockLen;
+                    for (int k = i; k < j; k++)
+                    {
+                        int first = blockStart + (k - i);
+                        int last = first + (itemCount - 1) * blockLen;
+                        rowMap[analyzed[k].TemplateRowNumber] = new RowPlacement(first, last, itemCount, blockLen);
+                    }
+                }
+                if (mergeColumns.Length > 0 && generated > 1)
+                {
+                    for (int c = 0; c < mergeColumns.Length; c++)
+                        dynamicMerges.Add(new MergeRange(blockStart, mergeColumns[c], curRow - 1, mergeColumns[c]));
+                }
                 i = j;
             }
 
             bodyWriter.WriteEndElement();
             UpdateDimension(doc, ns, curRow - 1, maxCol);
+            List<XElement> mergeEls = BuildMergeCells(ns, templateMerges, rowMap, dynamicMerges);
+            if (mergeEls.Count > 0)
+                sheetData.AddAfterSelf(new XElement(ns + "mergeCells",
+                    new XAttribute("count", mergeEls.Count), mergeEls));
         }
         sheetBody.Position = 0;
 
@@ -266,6 +298,7 @@ internal static class TemplateEngine
 
     private sealed class CompiledRow
     {
+        public int TemplateRowNumber;
         public Attr[] RowAttrs = [];
         public double? ExistingHeight;
         public CompiledCell[] Cells = [];
@@ -281,17 +314,20 @@ internal static class TemplateEngine
         foreach (var a in element.Attributes())
         {
             if (a.IsNamespaceDeclaration) continue;
-            if (a.Name.Namespace == XNamespace.None &&
-                (a.Name.LocalName == "r" || (skipT && a.Name.LocalName == "t"))) continue;
+            // Namespaced extension attributes (x14ac:dyDescent etc.) are dropped: the streamed body
+            // writer has no prefix declarations, so keeping only LocalName would emit invalid XML.
+            if (a.Name.Namespace != XNamespace.None) continue;
+            if (a.Name.LocalName == "r" || (skipT && a.Name.LocalName == "t")) continue;
             attrs.Add(new Attr(a.Name.LocalName, a.Value));
         }
         return attrs.ToArray();
     }
 
-    private static CompiledRow AnalyzeRow(XElement row, XNamespace ns, string[] sst, object root)
+    private static CompiledRow AnalyzeRow(XElement row, XNamespace ns, string[] sst, object root, int templateRowNumber)
     {
         var info = new CompiledRow
         {
+            TemplateRowNumber = templateRowNumber,
             RowAttrs = CompileAttrs(row, skipT: false), // keeps ht/customHeight for image-free rows
             ExistingHeight = TryGetDouble(row.Attribute("ht")),
         };
@@ -370,7 +406,7 @@ internal static class TemplateEngine
     /// </summary>
     private static void RenderRow(XmlWriter writer, CompiledRow row, int rowNum,
         object? item, string? collectionName, object root, TemplateOptions options,
-        MediaCollector media, List<DrawingAnchor> anchors, object?[] resolved)
+        MediaCollector media, List<DrawingAnchor> anchors, object?[] resolved, int[]? blankColumns)
     {
         string rowNumText = rowNum.ToString(CultureInfo.InvariantCulture);
 
@@ -381,6 +417,7 @@ internal static class TemplateEngine
         int maxPx = 0;
         foreach (var cell in row.Cells)
         {
+            if (IsBlankColumn(blankColumns, cell.Column)) continue;
             for (int s = 0; s < cell.Expressions.Length; s++)
             {
                 TryResolveExpr(cell.Expressions[s], item, collectionName, root, out object? v);
@@ -411,9 +448,15 @@ internal static class TemplateEngine
         foreach (var cell in row.Cells)
         {
             string cellRef = XmlUtility.ColumnLetter(cell.Column) + rowNumText;
+            bool blank = IsBlankColumn(blankColumns, cell.Column);
             if (cell.Kind == CellKind.Static)
             {
                 var original = cell.Original!;
+                if (blank)
+                {
+                    WriteBlankCell(writer, cellRef, original);
+                    continue;
+                }
                 string? oldR = (string?)original.Attribute("r");
                 original.SetAttributeValue("r", cellRef);
                 original.WriteTo(writer);
@@ -424,6 +467,11 @@ internal static class TemplateEngine
             writer.WriteStartElement("c");
             writer.WriteAttributeString("r", cellRef);
             foreach (var a in cell.Attrs) writer.WriteAttributeString(a.Name, a.Value);
+            if (blank)
+            {
+                writer.WriteEndElement(); // c
+                continue;
+            }
 
             if (cell.Kind == CellKind.Whole)
             {
@@ -459,6 +507,114 @@ internal static class TemplateEngine
             writer.WriteEndElement(); // c
         }
         writer.WriteEndElement(); // row
+    }
+
+    private static void WriteBlankCell(XmlWriter writer, string cellRef, XElement original)
+    {
+        writer.WriteStartElement("c");
+        writer.WriteAttributeString("r", cellRef);
+        foreach (var a in original.Attributes())
+        {
+            if (a.IsNamespaceDeclaration) continue;
+            if (a.Name.Namespace != XNamespace.None) continue;
+            if (a.Name.LocalName is "r" or "t") continue;
+            writer.WriteAttributeString(a.Name.LocalName, a.Value);
+        }
+        writer.WriteEndElement(); // c
+    }
+
+    private static bool IsBlankColumn(int[]? blankColumns, int column) =>
+        blankColumns is not null && blankColumns.Length > 0 && Array.IndexOf(blankColumns, column) >= 0;
+
+    private static int TemplateRowNumber(XElement row, int fallback) =>
+        int.TryParse((string?)row.Attribute("r"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) && n > 0
+            ? n
+            : fallback;
+
+    private static int[] ResolveMergeColumns(TemplateOptions options)
+    {
+        if (options.MergeColumns is null || options.MergeColumns.Length == 0) return Array.Empty<int>();
+        var columns = new SortedSet<int>();
+        foreach (string? raw in options.MergeColumns)
+        {
+            string name = raw?.Trim() ?? "";
+            bool valid = name.Length > 0;
+            foreach (char ch in name)
+            {
+                if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z'))) { valid = false; break; }
+            }
+            int column = valid ? CellReference.ParseColumn(name) : -1;
+            if (!valid || column < 0 || column > 16_383)
+                throw new ArgumentException($"Invalid MergeColumns column '{raw ?? ""}'; expected column letters such as A or B.");
+            columns.Add(column);
+        }
+        return columns.ToArray();
+    }
+
+    private static List<MergeRange> ReadTemplateMerges(XDocument doc, XNamespace ns)
+    {
+        var merges = new List<MergeRange>();
+        XElement? container = doc.Root?.Element(ns + "mergeCells");
+        if (container is null) return merges;
+        foreach (XElement el in container.Elements(ns + "mergeCell"))
+        {
+            if (MergeCellScanner.TryParseRef((string?)el.Attribute("ref"), out MergeRange range))
+                merges.Add(range);
+        }
+        return merges;
+    }
+
+    private readonly struct RowPlacement
+    {
+        public readonly int First, Last, Count, Stride;
+
+        public RowPlacement(int first, int last, int count, int stride)
+        {
+            First = first;
+            Last = last;
+            Count = count;
+            Stride = stride;
+        }
+
+        public int RowAt(int index) => First + index * Stride;
+    }
+
+    private static List<XElement> BuildMergeCells(XNamespace ns, List<MergeRange> templateMerges,
+        Dictionary<int, RowPlacement> rowMap, List<MergeRange> dynamicMerges)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<XElement>();
+
+        void Add(MergeRange range)
+        {
+            if (range.Row0 == range.Row1 && range.Col0 == range.Col1) return;
+            string reference =
+                $"{XmlUtility.ColumnLetter(range.Col0)}{range.Row0}:{XmlUtility.ColumnLetter(range.Col1)}{range.Row1}";
+            if (!seen.Add(reference)) return;
+            result.Add(new XElement(ns + "mergeCell", new XAttribute("ref", reference)));
+        }
+
+        foreach (MergeRange merge in templateMerges)
+        {
+            if (!rowMap.TryGetValue(merge.Row0, out RowPlacement start) ||
+                !rowMap.TryGetValue(merge.Row1, out RowPlacement end))
+                continue;
+            if (merge.Row0 == merge.Row1)
+            {
+                // horizontal merge on a collection row: keep one copy per generated row
+                for (int n = 0; n < start.Count; n++)
+                {
+                    int row = start.RowAt(n);
+                    Add(new MergeRange(row, merge.Col0, row, merge.Col1));
+                }
+                continue;
+            }
+            int row0 = start.First, row1 = end.Last;
+            if (row1 < row0) (row0, row1) = (row1, row0);
+            Add(new MergeRange(row0, merge.Col0, row1, merge.Col1));
+        }
+        foreach (MergeRange merge in dynamicMerges) Add(merge);
+        return result;
     }
 
     private static bool TryResolveExpr(string expr, object? item, string? collectionName, object root, out object? value)

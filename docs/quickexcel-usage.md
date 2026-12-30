@@ -258,10 +258,22 @@ var back = Excel.Import<Photo>("photos.xlsx"); // 导入：按锚点坐标回填
 | `SheetName` | `null` | null = 第一个工作表 |
 | `DateTimeFormat` | `"yyyy-MM-dd HH:mm:ss"` | 日期转文本格式；特殊值 `"serial"` 写 Excel 原生日期序列（保留真日期类型） |
 | `DateOnlyFormat` | `"yyyy-MM-dd"` | `DateOnly` 转文本格式 |
+| `MergeColumns` | 空数组 | 集合展开块纵向合并的列字母（如 `new[] { "A" }`）；块内首行保留值，其余行留空并保留样式 |
 
 ### 语法细节
 
 - `{{items.Field}}` 集合展开：**连续的模板行绑定同一集合名**构成一个块，逐元素克隆（样式保留）；空集合时整块行移除；一行里出现两个不同集合名抛 `QuickExcelTemplateException`
+- `MergeColumns` 自动合并示例（每个餐次块展开为 N 行，A 列合并为一个餐次格）：
+
+  ```csharp
+  Excel.SaveAsByTemplate(output, template, new Dictionary<string, object?>
+  {
+      ["breakfast"] = new[] { new { Name = "窗口1" }, new { Name = "窗口2" } },
+      ["lunch"]     = new[] { new { Name = "窗口1" }, new { Name = "窗口2" } },
+  }, new TemplateOptions { MergeColumns = new[] { "A" } });
+  ```
+
+  合并后首行保留值，其余行该列为空并保留样式；模板里已有的合并区会随行号展开自动平移。
 - `{{@img}}` 图片：锚定为浮动图片、原单元格清空；模板里已有的图片/Logo 会保留（合并而非替换）
 - 无法解析的占位符输出**空单元格**；整格独占占位符保留模板样式与原生类型，与文字混排时按内联字符串处理
 
@@ -279,7 +291,7 @@ var back = Excel.Import<Photo>("photos.xlsx"); // 导入：按锚点坐标回填
 ## 边界与常见问题
 
 - **只支持 `.xlsx`**；老的 `.xls` 与 CSV 不支持（`ExcelType.Csv` 是占位，尚无实现）
-- **模板展开的行偏移不会平移行引用**：`mergeCells` / `dataValidation` / `hyperlink` 等部件里引用行号的定义原样保留，展开区下方的合并区等可能错位
+- **模板展开只平移合并区**：`mergeCells` 的行号会随集合展开重新映射；`dataValidation` / `hyperlink` 等其余部件里引用行号的定义仍原样保留，展开区下方可能错位
 - 字典/`ExpandoObject` 导出以**第一行的键**为列
 - 目标类型需 `class + new()`；带参构造用 `Activator` 回退
 - `byte[]` 默认按 Base64 文本导出，不是图片
