@@ -31,7 +31,7 @@ internal static class TemplateEngine
         string[] sst = pkg.SharedStrings;
 
         var sheetEntry = pkg.Archive.GetEntry(sheetPart)
-            ?? throw new InvalidDataException($"Template worksheet part '{sheetPart}' is missing.");
+            ?? throw new InvalidDataException(ExcelStrings.Format("TemplateWorksheetPartMissing", sheetPart));
         XDocument doc;
         await using (var es = await sheetEntry.OpenAsync(ct).ConfigureAwait(false))
             doc = await XDocument.LoadAsync(es, LoadOptions.None, ct).ConfigureAwait(false);
@@ -181,7 +181,7 @@ internal static class TemplateEngine
         var additions = new List<(string Name, byte[] Data)>();
         string contentTypes = Encoding.UTF8.GetString(await ReadEntryAsync(
             pkg.Archive.GetEntry("[Content_Types].xml")
-            ?? throw new InvalidDataException("Template has no [Content_Types].xml."), ct).ConfigureAwait(false));
+            ?? throw new InvalidDataException(ExcelStrings.Get("TemplateNoContentTypes")), ct).ConfigureAwait(false));
 
         if (anchors.Count > 0)
         {
@@ -377,9 +377,11 @@ internal static class TemplateEngine
                         {
                             if (info.CollectionName is not null &&
                                 !string.Equals(info.CollectionName, head, StringComparison.OrdinalIgnoreCase))
-                                throw new QuickExcelTemplateException(
-                                    $"Row {row.Attribute("r")?.Value}: multiple collections in one template row are not supported " +
-                                    $"('{info.CollectionName}' and '{head}').");
+                                throw new QuickExcelTemplateException(ExcelStrings.Format(
+                                    "MultipleCollectionsInRow",
+                                    row.Attribute("r")?.Value,
+                                    info.CollectionName,
+                                    head));
                             info.CollectionName = head;
                             info.CollectionSource = (System.Collections.IEnumerable)coll!;
                         }
@@ -545,7 +547,7 @@ internal static class TemplateEngine
             }
             int column = valid ? CellReference.ParseColumn(name) : -1;
             if (!valid || column < 0 || column > 16_383)
-                throw new ArgumentException($"Invalid MergeColumns column '{raw ?? ""}'; expected column letters such as A or B.");
+                throw new ArgumentException(ExcelStrings.Format("InvalidMergeColumn", raw ?? ""));
             columns.Add(column);
         }
         return columns.ToArray();
@@ -940,7 +942,7 @@ internal static class TemplateEngine
         int start = at < 0 ? -1 : xml.LastIndexOf('<', at);
         int gt = at < 0 ? -1 : xml.IndexOf('>', at);
         if (start < 0 || gt < 0 || xml[gt - 1] != '/')
-            throw new InvalidDataException("Rendered worksheet has no empty <sheetData/> placeholder.");
+            throw new InvalidDataException(ExcelStrings.Get("RenderedNoSheetData"));
         return (xml[..start], xml[(gt + 1)..]);
     }
 

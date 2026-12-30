@@ -49,7 +49,7 @@ internal static class SheetBuilder
             return FromDataTable(dataTable, sheetName);
 
         if (rows is not IEnumerable seq)
-            throw new ArgumentException($"Export value must be a sequence (or {nameof(ExcelSheet)}).");
+            throw new ArgumentException(ExcelStrings.Format("ExportValueNotSequence", nameof(ExcelSheet)));
 
         Type elem = GetEnumerableElement(rows, seq);
 
@@ -64,7 +64,7 @@ internal static class SheetBuilder
             else
                 PeekDictionaryKeys(seq, out keys);
             if (keys is null || keys.Count == 0)
-                throw new ArgumentException("Cannot infer columns: the dictionary sequence is empty or has no keys. Pass an explicit header or use POCOs.");
+                throw new ArgumentException(ExcelStrings.Get("CannotInferColumns"));
             var cols = new List<ExcelColumnMetadata>();
             int order = 0;
             foreach (var key in keys)

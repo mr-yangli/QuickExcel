@@ -28,7 +28,7 @@ public sealed class ImportError
     public ImportErrorKind Kind { get; init; } = ImportErrorKind.Validation;
 
     public override string ToString() =>
-        $"row {RowNumber} [{Header}]: {Message}";
+        ExcelStrings.Format("ImportErrorToString", RowNumber, Header, Message);
 }
 
 /// <summary>

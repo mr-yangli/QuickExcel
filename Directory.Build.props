@@ -33,15 +33,16 @@
        拿到的却是旧二进制（2026-10-10 在应用侧实测过这一格）。版本号改了就同步 CHANGELOG.md 那一节的标题
        与下面的 PackageReleaseNotes 版本锚（DocConsistencyTests 钉住三处一致）。 -->
   <PropertyGroup>
-    <!-- 11.1.0：新增 SaveAsByTemplateAsync(Stream output, string templatePath, …) 异步位，
-         补齐此前只有同步版的 (Stream, string) 形态；非破坏性新增 → 升次版本号。
-         上一档 11.0.0：全面审查后的修复批次（DataTable 导出、数字精度、表头口径、空值转换、整数溢出、
-         Duration 时间格式、模板导出内存收敛），含标 **破坏性** 的模板展开顺序变化 → 升主版本号。 -->
-    <Version>11.1.0</Version>
+    <!-- 11.3.0：模板新增 TemplateOptions.MergeColumns，集合行展开块可按列自动纵向合并（保持首行值、
+        其余行留空并保留样式），同时修复模板流式输出的中间 BOM 与命名空间属性丢失（x14ac:dyDescent），
+        模板原有合并区随集合展开平移行号。
+        上一档 11.2.0：消息多语言（ExcelLanguage / ExcelStrings 三语资源 + ICU-less 加固）；
+        11.1.0：新增 SaveAsByTemplateAsync(Stream output, string templatePath, …) 异步位。 -->
+    <Version>11.3.0</Version>
     <PackageReadmeFile>quickexcel-usage.md</PackageReadmeFile>
     <PackageTags>excel;xlsx;spreadsheet;import;export</PackageTags>
     <!-- 摘要一句 + CHANGELOG 链接，不放整份 changelog（Quick.Redis 10.4.1 起同构）。 -->
-    <PackageReleaseNotes>11.1.0 新增：SaveAsByTemplateAsync(Stream output, string templatePath, value, options, ct) —— 补齐 (Stream, string) 形态的异步位，模板按路径异步读取、渲染结果写入调用方提供的流且不由库关闭，产物与同步版逐字节一致；不可寻址的输出流（HttpResponse.Body 一类）同样可用。上一档 11.0.0 为审查修复批次：DataTable 导出恢复可用、数字按原文精确解析不再先经 double、Query/Query&lt;T&gt; 统一尊重 HeaderRowIndex、空白单元格转非可空值类型返回 default、int 越界报 Conversion、TimeSpan/TimeOnly 走 [h]:mm:ss、模板导出内存收敛（含破坏性顺序变化）。完整变更见 https://github.com/mr-yangli/QuickExcel/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>11.3.0 新增模板 TemplateOptions.MergeColumns：集合行展开后，按配置的列字母（如 new[] { "A" }）纵向合并同一展开块的所有生成行——首行保留模板值，其余行留空并保留样式；模板原有合并区会随集合展开平移行号。修复模板流式输出在 &lt;sheetData&gt; 前留下 BOM 文本节点、以及行属性 x14ac:dyDescent 丢失命名空间的问题。11.2.0 新增消息多语言 —— ExcelLanguage / ExcelStrings 支持简体中文（默认）、繁體中文、English，库自产消息（异常、导入定位错误与模板错误、ImportError.ToString()、验证 DisplayName）随语言切换；同批加固 ICU-less 宿主回退与模式串缓存。11.1.0 新增 SaveAsByTemplateAsync(Stream output, string templatePath, value, options, ct)。完整变更见 https://github.com/mr-yangli/QuickExcel/blob/main/CHANGELOG.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

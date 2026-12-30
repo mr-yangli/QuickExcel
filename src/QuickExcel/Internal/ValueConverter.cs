@@ -32,7 +32,7 @@ internal static class ValueConverter
             string bs = (raw.ToString() ?? string.Empty).Trim();
             if (bs.Length == 0) { value = Array.Empty<byte>(); return true; }
             try { value = Convert.FromBase64String(bs); return true; }
-            catch { error = "cell is not valid base64 image data"; return false; }
+            catch { error = ExcelStrings.Get("NotBase64Image"); return false; }
         }
 
         // ExcelImage target expects reader-provided bytes already wrapped
@@ -40,7 +40,7 @@ internal static class ValueConverter
         {
             if (raw is ExcelImage img) { value = img; return true; }
             if (raw is byte[] b) { value = new ExcelImage(b); return true; }
-            error = "cell is not an image";
+            error = ExcelStrings.Get("NotAnImage");
             return false;
         }
 
@@ -93,7 +93,7 @@ internal static class ValueConverter
                 }
                 catch (OverflowException)
                 {
-                    error = $"cannot convert \"{Truncate(FormatNumber(num))}\" to {underlying.Name}";
+                    error = ExcelStrings.Format("CannotConvert", Truncate(FormatNumber(num)), underlying.Name);
                     return false;
                 }
             }
@@ -176,7 +176,7 @@ internal static class ValueConverter
         }
         catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException or ArgumentException)
         {
-            error = $"cannot convert \"{Truncate(text)}\" to {underlying.Name}";
+            error = ExcelStrings.Format("CannotConvert", Truncate(text), underlying.Name);
             return false;
         }
     }

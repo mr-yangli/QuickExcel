@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="TemplateSheetEmpty" xml:space="preserve"><value>範本工作表為空。</value></data>
+  <data name="RequiredColumnMissing" xml:space="preserve"><value>活頁簿中找不到必要欄「{0}」。</value></data>
+  <data name="SetterFailed" xml:space="preserve"><value>指派失敗：{0}</value></data>
+  <data name="ValidationFailed" xml:space="preserve"><value>驗證失敗</value></data>
+  <data name="RowDisplay" xml:space="preserve"><value>第{0}列</value></data>
+  <data name="ImportFailed" xml:space="preserve"><value>匯入失敗。</value></data>
+  <data name="ImportFailedOnRow" xml:space="preserve"><value>第{0}列匯入失敗：{1}</value></data>
+  <data name="ImportErrorToString" xml:space="preserve"><value>第{0}列 [{1}]：{2}</value></data>
+  <data name="NotBase64Image" xml:space="preserve"><value>儲存格不是有效的 base64 圖片資料</value></data>
+  <data name="NotAnImage" xml:space="preserve"><value>儲存格不是圖片</value></data>
+  <data name="CannotConvert" xml:space="preserve"><value>無法將「{0}」轉換為 {1}</value></data>
+  <data name="ExportValueNotSequence" xml:space="preserve"><value>匯出值必須是序列（或 {0}）。</value></data>
+  <data name="CannotInferColumns" xml:space="preserve"><value>無法推斷欄：字典序列為空或沒有索引鍵。請傳入明確表頭或改用 POCO。</value></data>
+  <data name="ImageDataEmpty" xml:space="preserve"><value>圖片資料為空。</value></data>
+  <data name="NotValidXlsx" xml:space="preserve"><value>不是有效的 xlsx：缺少 xl/workbook.xml。</value></data>
+  <data name="WorkbookDeclaresNoWorksheets" xml:space="preserve"><value>活頁簿未宣告任何工作表。</value></data>
+  <data name="WorksheetPartMissing" xml:space="preserve"><value>工作表元件「{0}」缺失。</value></data>
+  <data name="WorkbookHasNoWorksheets" xml:space="preserve"><value>活頁簿沒有工作表。</value></data>
+  <data name="SheetNotFound" xml:space="preserve"><value>找不到工作表「{0}」。</value></data>
+  <data name="TemplateWorksheetPartMissing" xml:space="preserve"><value>範本工作表元件「{0}」缺失。</value></data>
+  <data name="TemplateNoContentTypes" xml:space="preserve"><value>範本缺少 [Content_Types].xml。</value></data>
+  <data name="MultipleCollectionsInRow" xml:space="preserve"><value>第{0}列：一列範本中不支援多個集合（「{1}」與「{2}」）。</value></data>
+  <data name="RenderedNoSheetData" xml:space="preserve"><value>轉譯後的工作表沒有空白的 &lt;sheetData/&gt; 預留位置。</value></data>
+  <data name="InvalidMergeColumn" xml:space="preserve"><value>範本參數 MergeColumns 的欄名「{0}」無效，應為欄字母（如 A、B）。</value></data>
+</root>

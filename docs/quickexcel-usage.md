@@ -11,10 +11,10 @@
 dotnet add package QuickExcel
 ```
 
-或在 csproj 中写死版本号（稳定档，写作时点为 `11.1.0`；`dotnet add package` 不带旗标即可）：
+或在 csproj 中写死版本号（稳定档，写作时点为 `11.3.0`；`dotnet add package` 不带旗标即可）：
 
 ```xml
-<PackageReference Include="QuickExcel" Version="11.1.0" />
+<PackageReference Include="QuickExcel" Version="11.3.0" />
 ```
 
 包零依赖（不牵入任何第三方库），命名空间为 `QuickExcel`，一行 `using QuickExcel;` 就够。刚推送的新版本若安装不到，先清本机 NuGet 缓存：`dotnet nuget locals http-cache --clear`。
@@ -101,6 +101,41 @@ Excel.SaveAsByTemplate("report.xlsx", "template.xlsx", new Dictionary<string, ob
 | `{{Title}}` | 标量替换（独占一格时保留模板样式与原生类型） |
 | `{{items.Name}}` | 集合行展开，逐元素克隆模板行（样式保留） |
 | `{{@logo}}` | 图片占位符（`ExcelImage` / `byte[]` / `ImagePlaceholder`） |
+
+---
+
+## 多语言
+
+库自身产生的消息（导入错误、`ImportError.ToString()`、异常、`DataAnnotations` 的 `DisplayName`）支持三种语言：**简体中文 / 繁体中文 / English**，默认简体中文。数据模型里自己写的 `ErrorMessage` 由调用方提供，不在此列。
+
+```csharp
+using QuickExcel;
+
+ExcelStrings.Language = ExcelLanguage.English;          // 进程级，启动时设一次即可
+// 或仅在当前异步流程内临时切换（并发安全，离开作用域后自动还原）：
+using (ExcelStrings.UseLanguage(ExcelLanguage.TraditionalChinese))
+{
+    var result = Excel.Import<Employee>("in.xlsx");
+    Console.WriteLine(result.TemplateErrors[0]);         // 繁体中文
+}
+
+ExcelStrings.Reset();                                   // 回到默认简体中文
+```
+
+| `ExcelLanguage` | 语言 | `ExcelStrings.DisplayName` |
+| --- | --- | --- |
+| `SimplifiedChinese`（默认） | 简体中文 | 简体中文 |
+| `TraditionalChinese` | 繁體中文 | 繁體中文 |
+| `English` | English | English |
+
+`ExcelStrings.Available` 给出可选清单。语言只影响库生成的文字，不改变表头匹配、数字/日期解析等任何行为。
+
+### 四条边界
+
+- **ICU-less 宿主只出简体中文**：`InvariantGlobalization=true` 或容器里没装 ICU 时，附属程序集取不到，`ExcelStrings` 回落到中性资源，也就是**恒简体中文**——不抛异常、不炸库。这条是修好的：早先版本在类型初始化里就 `new CultureInfo(...)`，invariant 宿主下每个 throw 点都吐 `TypeInitializationException`，不相干的导入用例会一起倒。
+- **错误对象的语言冻在产生它的那一刻**：`ImportError.Message` 与 `ToString()` 的包裹语用同一档语言，采集时是什么语言，之后一直是什么语言——切语言不会把一份既有的错误报告改成两种语言混排。要按当前语言重新出话，就重新导入。调用方自己 `new` 出来的 `ImportError` 没记语言，`ToString()` 跟随当前档。
+- **BCL 供的那句话看宿主**：属性没写 `ErrorMessage` 时，句子由 `System.ComponentModel.DataAnnotations` 给出。导入器会在验证那一步把线程 `CurrentUICulture` 对齐到所选语言再还原，但能不能出中文取决于运行时装没装那套资源——实测 net462 有简体中文语言包时出「Name 字段是必需的。」，.NET 10/11 的共享框架只有英文资源（运行时目录里没有 `zh-Hans` 附属目录），同一句仍是英文。类型全部自带文案时这道对齐整段跳过，不碰线程文化。要三语齐、且不受宿主资源摆布，模型自带 `ErrorMessage`。
+- **`UseLanguage` 的 scope 只能在同一异步流程内创建并释放**：底层是 `AsyncLocal`，值向下游子任务传播、不向父流程回收。在 A 里取 scope、跑到 B 里 Dispose，A 会永久停在覆盖语言上。
 
 ---
 

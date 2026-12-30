@@ -22,6 +22,14 @@ internal sealed class TypeMetadata
 
     public required Func<object> Factory { get; init; }
 
+    /// <summary>
+    /// True when some column lets the BCL write its own validation sentence (no <c>ErrorMessage</c>, no
+    /// <c>ErrorMessageResourceName</c>). Only then does the importer need to align the thread's UI culture
+    /// with <see cref="ExcelLanguage"/> — a model that supplies its own texts pays nothing for it.
+    /// Class-level attributes are not inspected; they are rare and stay under the documented boundary.
+    /// </summary>
+    public bool HasBclSuppliedMessages { get; init; }
+
     public bool HasImageColumns
     {
         get
@@ -72,10 +80,23 @@ internal static class TypeMetadataCache
             SheetName = sheet,
             Columns = columns,
             HeaderIndex = headerIndex,
-            Factory = CompileFactory(type)
+            Factory = CompileFactory(type),
+            HasBclSuppliedMessages = HasBclSuppliedMessages(described)
         };
         return meta;
     }
+
+    private static bool HasBclSuppliedMessages(Described[] described)
+    {
+        foreach (var item in described)
+            foreach (var attribute in item.Column.ValidationAttributes)
+                if (LetsBclWriteMessage(attribute))
+                    return true;
+        return false;
+    }
+
+    private static bool LetsBclWriteMessage(ValidationAttribute attribute) =>
+        string.IsNullOrEmpty(attribute.ErrorMessage) && string.IsNullOrEmpty(attribute.ErrorMessageResourceName);
 
     private static bool CanWriteOrRead(MemberInfo m) => m switch
     {

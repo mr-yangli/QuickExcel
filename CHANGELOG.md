@@ -8,7 +8,30 @@ QuickExcel 各版本的变更，倒序排列（最新在上）。
 > - 分档为 新增 / 变更 / 修复 / 移除；标 **破坏性** 的改动，消费方升级时要动代码。
 > - 版本日期取该版本在 NuGet 上可还原之日，不是提交日。
 
-## 11.1.0 — 待发布
+## 11.3.0 — 2026-12-30
+
+### 新增
+
+- **模板集合块按列纵向合并**：`TemplateOptions.MergeColumns` 接受列字母数组（如 `new[] { "A" }`）。集合行展开为多行时，同一展开块在指定列纵向合并：首行保留模板/占位符值，其余行写入空单元格（保留原样式），并生成对应的 `mergeCell` 区域；单行展开与非集合行不受影响。列名不是纯字母或超出 `XFD` 时抛本地化 `ArgumentException`（资源键 `InvalidMergeColumn`，三种语言齐备）。
+
+### 修复
+
+- **模板输出残留 BOM 文本节点**：流式拼接 `<sheetData>` 时 `XmlWriter` 默认写 UTF-8 BOM，导致 `</cols>` 与 `<sheetData>` 之间出现非法文本节点；现改为无 BOM 的 UTF-8 编码写出。
+- **行/单元格命名空间扩展属性丢前缀**：`x14ac:dyDescent` 等带命名空间的属性此前只写 LocalName，现直接忽略，输出 XML 不再出现未声明前缀的孤立属性。
+- **模板原有合并区随集合展开平移**：`<mergeCells>` 的行号按模板行→生成行的映射重算（展开区下方或跨展开行的合并区不再错位；集合行自身的横向合并按每个生成行克隆）；映射不到原行的合并引用会被丢弃。
+
+## 11.2.0 — 2026-12-09
+
+### 新增
+
+- **消息多语言**：新增 `ExcelLanguage`（`SimplifiedChinese` / `TraditionalChinese` / `English`）与 `ExcelStrings`（进程级 `Language`、`UseLanguage(...)` 异步流程内临时切换、`Reset()`）。库自产消息——导入定位错误/模板错误、异常、`ImportError.ToString()`、验证 `DisplayName`——三语可选，**默认简体中文**；模型自带 `ErrorMessage` 仍由调用方提供。繁体与英文各是一颗附属程序集，缺席时回退简体中文。
+- **ICU-less 宿主加固**：`InvariantGlobalization=true` 或容器无 ICU 时不再在类型初始化抛 `CultureNotFoundException`，改为回落中性资源恒出简体中文；`(语言, 键)` 模式串走有界缓存。
+
+### 修复
+
+- **DataAnnotations BCL 文案随语言对齐**：模型未自带 `ErrorMessage` 时，导入器按当前 `ExcelStrings` 语言临时对齐 `CurrentUICulture` 并在 `finally` 还原；类型自带全部文案时跳过，不碰线程文化。
+
+## 11.1.0 — 2026-12-04
 
 ### 新增
 

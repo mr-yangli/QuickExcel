@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="TemplateSheetEmpty" xml:space="preserve"><value>Template sheet is empty.</value></data>
+  <data name="RequiredColumnMissing" xml:space="preserve"><value>Required column '{0}' was not found in the worksheet.</value></data>
+  <data name="SetterFailed" xml:space="preserve"><value>setter failed: {0}</value></data>
+  <data name="ValidationFailed" xml:space="preserve"><value>validation failed</value></data>
+  <data name="RowDisplay" xml:space="preserve"><value>Row {0}</value></data>
+  <data name="ImportFailed" xml:space="preserve"><value>Import failed.</value></data>
+  <data name="ImportFailedOnRow" xml:space="preserve"><value>Import failed on row {0}: {1}</value></data>
+  <data name="ImportErrorToString" xml:space="preserve"><value>row {0} [{1}]: {2}</value></data>
+  <data name="NotBase64Image" xml:space="preserve"><value>cell is not valid base64 image data</value></data>
+  <data name="NotAnImage" xml:space="preserve"><value>cell is not an image</value></data>
+  <data name="CannotConvert" xml:space="preserve"><value>cannot convert "{0}" to {1}</value></data>
+  <data name="ExportValueNotSequence" xml:space="preserve"><value>Export value must be a sequence (or {0}).</value></data>
+  <data name="CannotInferColumns" xml:space="preserve"><value>Cannot infer columns: the dictionary sequence is empty or has no keys. Pass an explicit header or use POCOs.</value></data>
+  <data name="ImageDataEmpty" xml:space="preserve"><value>Image data is empty.</value></data>
+  <data name="NotValidXlsx" xml:space="preserve"><value>Not a valid xlsx: xl/workbook.xml missing.</value></data>
+  <data name="WorkbookDeclaresNoWorksheets" xml:space="preserve"><value>Workbook declares no worksheets.</value></data>
+  <data name="WorksheetPartMissing" xml:space="preserve"><value>Worksheet part '{0}' missing.</value></data>
+  <data name="WorkbookHasNoWorksheets" xml:space="preserve"><value>Workbook has no worksheets.</value></data>
+  <data name="SheetNotFound" xml:space="preserve"><value>Sheet '{0}' not found.</value></data>
+  <data name="TemplateWorksheetPartMissing" xml:space="preserve"><value>Template worksheet part '{0}' is missing.</value></data>
+  <data name="TemplateNoContentTypes" xml:space="preserve"><value>Template has no [Content_Types].xml.</value></data>
+  <data name="MultipleCollectionsInRow" xml:space="preserve"><value>Row {0}: multiple collections in one template row are not supported ('{1}' and '{2}').</value></data>
+  <data name="RenderedNoSheetData" xml:space="preserve"><value>Rendered worksheet has no empty &lt;sheetData/&gt; placeholder.</value></data>
+  <data name="InvalidMergeColumn" xml:space="preserve"><value>Invalid MergeColumns column '{0}'; expected column letters such as A or B.</value></data>
+</root>
