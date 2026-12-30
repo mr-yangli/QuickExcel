@@ -28,4 +28,5 @@
   <data name="TemplateNoContentTypes" xml:space="preserve"><value>模板缺少 [Content_Types].xml。</value></data>
   <data name="MultipleCollectionsInRow" xml:space="preserve"><value>第{0}行：一行模板中不支持多个集合（“{1}”和“{2}”）。</value></data>
   <data name="RenderedNoSheetData" xml:space="preserve"><value>渲染后的工作表没有空的 &lt;sheetData/&gt; 占位符。</value></data>
+  <data name="InvalidMergeColumn" xml:space="preserve"><value>模板参数 MergeColumns 的列名“{0}”无效，应为列字母（如 A、B）。</value></data>
 </root>

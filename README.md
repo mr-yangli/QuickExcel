@@ -7,7 +7,7 @@
 ## 安装
 
 ```bash
-dotnet add package QuickExcel.Legacy --version 5.2.1
+dotnet add package QuickExcel.Legacy --version 5.3.0
 ```
 
 依赖仅 `System.Memory` 与 `System.ValueTuple` 两个 BCL 补丁包，不含第三方业务依赖，也不再引用 `Microsoft.Bcl.AsyncInterfaces` / `System.Threading.Tasks.Extensions`，避免老项目多版本程序集绑定冲突。命名空间仍是 `QuickExcel`，用 `using QuickExcel;` 即可。
@@ -43,6 +43,7 @@ Excel.SaveAsByTemplate("report.xlsx", "template.xlsx", new Dictionary<string, ob
 - 图片列（`ExcelImage`）导出为浮动图片、导入按锚点回填，兼容 WPS `DISPIMG`；相同字节自动去重
 - 库自产消息支持简体中文（默认）、繁體中文、English，可按进程或异步流程切换；附属资源缺席时回退简体中文
 - 合并单元格导入自动回填（`FillMergedCells`）；多数据源（POCO / 字典 / ExpandoObject / DataTable / 多 Sheet，含 `ImportAll<T>` 一次导入全部工作表）
+- 模板集合行展开支持 `TemplateOptions.MergeColumns` 按列纵向合并展开块，原有合并区随行号平移
 
 ## 构建与测试
 

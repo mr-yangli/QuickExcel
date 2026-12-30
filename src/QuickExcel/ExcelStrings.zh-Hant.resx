@@ -27,4 +27,5 @@
   <data name="TemplateNoContentTypes" xml:space="preserve"><value>範本缺少 [Content_Types].xml。</value></data>
   <data name="MultipleCollectionsInRow" xml:space="preserve"><value>第{0}列：一列範本中不支援多個集合（「{1}」與「{2}」）。</value></data>
   <data name="RenderedNoSheetData" xml:space="preserve"><value>轉譯後的工作表沒有空白的 &lt;sheetData/&gt; 預留位置。</value></data>
+  <data name="InvalidMergeColumn" xml:space="preserve"><value>範本參數 MergeColumns 的欄名「{0}」無效，應為欄字母（如 A、B）。</value></data>
 </root>

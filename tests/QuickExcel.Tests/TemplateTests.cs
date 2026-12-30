@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Xml.Linq;
 using QuickExcel.Internal.OpenXml;
 using QuickExcel.Tests.Models;
 
@@ -289,5 +290,192 @@ public class TemplateTests : IDisposable
         var rows = Excel.Query(outp, useHeaderRow: false).ToList();
         Assert.Equal("替换值", rows[0]["A"]);
         Assert.Equal("固定文本", rows[0]["B"]);
+    }
+
+    [Fact]
+    public void MergeColumns_Merges_Each_Collection_Block_And_Keeps_First_Value()
+    {
+        var tplRows = new List<IDictionary<string, object?>>
+        {
+            new Dictionary<string, object?> { ["A"] = "餐次", ["B"] = "档口" },
+            new Dictionary<string, object?> { ["A"] = "早餐", ["B"] = "{{breakfast.Name}}" },
+            new Dictionary<string, object?> { ["A"] = "午餐", ["B"] = "{{lunch.Name}}" },
+            new Dictionary<string, object?> { ["A"] = "晚餐", ["B"] = "{{dinner.Name}}" },
+        };
+        var tpl = TempPath("merge_cols_tpl.xlsx");
+        Excel.SaveAs(tpl, tplRows, new ExportOptions { PrintHeader = false });
+
+        object windows = new[] { "窗口1", "窗口2", "窗口3" }.Select(n => new { Name = n }).ToList();
+        var outp = TempPath("merge_cols_out.xlsx");
+        Excel.SaveAsByTemplate(outp, tpl, new Dictionary<string, object?>
+        {
+            ["breakfast"] = windows,
+            ["lunch"] = windows,
+            ["dinner"] = windows,
+        }, new TemplateOptions { MergeColumns = new[] { "A" } });
+
+        using (var zip = ZipFile.OpenRead(outp))
+        {
+            using var reader = new StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+            string xml = reader.ReadToEnd().TrimStart('\uFEFF');
+            Assert.True(xml.IndexOf('\uFEFF') < 0, $"unexpected BOM at char {xml.IndexOf('\uFEFF')}");
+            Assert.DoesNotContain("dyDescent", xml);
+
+            var doc = XDocument.Parse(xml);
+            XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            Assert.Equal(
+                new[] { "A2:A4", "A5:A7", "A8:A10" },
+                doc.Root!.Element(ns + "mergeCells")!
+                    .Elements(ns + "mergeCell")
+                    .Select(e => (string)e.Attribute("ref")!));
+        }
+
+        var raw = Excel.Query(outp, useHeaderRow: false,
+            new ImportOptions { FillMergedCells = false }).ToList();
+        Assert.Equal(10, raw.Count); // header + 3 meals * 3 windows
+        Assert.Equal("早餐", raw[1]["A"]); // A2 top-left keeps the value
+        Assert.True(!raw[2].TryGetValue("A", out var a3) || a3 is null); // A3 blanked under the merge
+        Assert.Equal("窗口2", raw[2]["B"]);
+        Assert.Equal("午餐", raw[4]["A"]);
+        Assert.Equal("窗口1", raw[4]["B"]);
+        Assert.True(!raw[5].TryGetValue("A", out var a6) || a6 is null);
+
+        var filled = Excel.Query(outp, useHeaderRow: false).ToList();
+        Assert.Equal("早餐", filled[2]["A"]); // FillMergedCells rehydrates the block
+        Assert.Equal("晚餐", filled[8]["A"]);
+    }
+
+    [Fact]
+    public void Existing_Merges_Shift_With_Expansion_And_Namespaced_Row_Attrs_Are_Dropped()
+    {
+        var tpl = BuildTemplateWithSheet("""
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+                       xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac">
+              <sheetData>
+                <row r="1" x14ac:dyDescent="0.15"><c r="A1" t="inlineStr"><is><t>标题</t></is></c><c r="B1" t="inlineStr"><is><t>说明</t></is></c></row>
+                <row r="2"><c r="A2" t="inlineStr"><is><t>项目</t></is></c><c r="B2" t="inlineStr"><is><t>{{items.Name}}</t></is></c></row>
+                <row r="3"><c r="A3" t="inlineStr"><is><t>合计</t></is></c><c r="B3" t="inlineStr"><is><t>完</t></is></c></row>
+              </sheetData>
+              <mergeCells count="2">
+                <mergeCell ref="A1:B1"/>
+                <mergeCell ref="A3:B3"/>
+              </mergeCells>
+            </worksheet>
+            """, "merge_shift_tpl.xlsx");
+
+        var outp = TempPath("merge_shift_out.xlsx");
+        Excel.SaveAsByTemplate(outp, tpl, new Dictionary<string, object?>
+        {
+            ["items"] = new List<Item>
+            {
+                new() { Id = 1, Name = "甲", Salary = 1m },
+                new() { Id = 2, Name = "乙", Salary = 2m },
+            },
+        });
+
+        using var zip = ZipFile.OpenRead(outp);
+        using var reader = new StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+        string xml = reader.ReadToEnd();
+        Assert.DoesNotContain("dyDescent", xml);
+        var doc = XDocument.Parse(xml);
+        XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        Assert.Equal(
+            new[] { "A1:B1", "A4:B4" }, // footer moved from row 3 to row 4
+            doc.Root!.Element(ns + "mergeCells")!
+                .Elements(ns + "mergeCell")
+                .Select(e => (string)e.Attribute("ref")!));
+    }
+
+    [Fact]
+    public void Horizontal_Merge_On_Collection_Row_Is_Cloned_Per_Generated_Row()
+    {
+        var tpl = BuildTemplateWithSheet("""
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+              <sheetData>
+                <row r="1"><c r="A1" t="inlineStr"><is><t>项</t></is></c><c r="B1" t="inlineStr"><is><t>{{items.Name}}</t></is></c><c r="C1" t="inlineStr"><is><t>备注</t></is></c></row>
+              </sheetData>
+              <mergeCells count="1">
+                <mergeCell ref="A1:B1"/>
+              </mergeCells>
+            </worksheet>
+            """, "merge_horizontal_tpl.xlsx");
+
+        var outp = TempPath("merge_horizontal_out.xlsx");
+        Excel.SaveAsByTemplate(outp, tpl, new Dictionary<string, object?>
+        {
+            ["items"] = new List<Item>
+            {
+                new() { Id = 1, Name = "甲", Salary = 1m },
+                new() { Id = 2, Name = "乙", Salary = 2m },
+            },
+        });
+
+        using var zip = ZipFile.OpenRead(outp);
+        using var reader = new StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+        var doc = XDocument.Parse(reader.ReadToEnd().TrimStart('\uFEFF'));
+        XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        Assert.Equal(
+            new[] { "A1:B1", "A2:B2" },
+            doc.Root!.Element(ns + "mergeCells")!
+                .Elements(ns + "mergeCell")
+                .Select(e => (string)e.Attribute("ref")!));
+    }
+
+    [Fact]
+    public void MergeColumns_Rejects_Invalid_Column_Name()
+    {
+        var tpl = MakeBasicTemplate();
+        var ex = Assert.Throws<ArgumentException>(() =>
+            Excel.SaveAsByTemplate(TempPath("bad_merge_col.xlsx"), tpl,
+                new Dictionary<string, object?> { ["Title"] = "x", ["items"] = new List<Item>() },
+                new TemplateOptions { MergeColumns = new[] { "1A" } }));
+        Assert.Contains("MergeColumns", ex.Message);
+    }
+
+    private string BuildTemplateWithSheet(string sheetXml, string name)
+    {
+        var p = TempPath(name);
+        using (var fs = File.Create(p))
+        using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
+        {
+            void Add(string ename, string content)
+            {
+                var e = zip.CreateEntry(ename);
+                using var w = new StreamWriter(e.Open(), new System.Text.UTF8Encoding(false));
+                w.Write(content);
+            }
+
+            Add("[Content_Types].xml", """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+                  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                  <Default Extension="xml" ContentType="application/xml"/>
+                  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+                  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+                </Types>
+                """);
+            Add("_rels/.rels", """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+                </Relationships>
+                """);
+            Add("xl/workbook.xml", """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+                  <sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>
+                </workbook>
+                """);
+            Add("xl/_rels/workbook.xml.rels", """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+                </Relationships>
+                """);
+            Add("xl/worksheets/sheet1.xml", sheetXml);
+        }
+        return p;
     }
 }

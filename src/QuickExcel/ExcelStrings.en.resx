@@ -27,4 +27,5 @@
   <data name="TemplateNoContentTypes" xml:space="preserve"><value>Template has no [Content_Types].xml.</value></data>
   <data name="MultipleCollectionsInRow" xml:space="preserve"><value>Row {0}: multiple collections in one template row are not supported ('{1}' and '{2}').</value></data>
   <data name="RenderedNoSheetData" xml:space="preserve"><value>Rendered worksheet has no empty &lt;sheetData/&gt; placeholder.</value></data>
+  <data name="InvalidMergeColumn" xml:space="preserve"><value>Invalid MergeColumns column '{0}'; expected column letters such as A or B.</value></data>
 </root>

@@ -30,7 +30,7 @@ public class LocalizationTests
         "CannotInferColumns", "ImageDataEmpty", "NotValidXlsx", "WorkbookDeclaresNoWorksheets",
         "WorksheetPartMissing", "WorkbookHasNoWorksheets", "SheetNotFound",
         "TemplateWorksheetPartMissing", "TemplateNoContentTypes", "MultipleCollectionsInRow",
-        "RenderedNoSheetData"
+        "RenderedNoSheetData", "InvalidMergeColumn"
     };
 
     [Fact]
